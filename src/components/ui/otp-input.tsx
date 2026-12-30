@@ -1,0 +1,4 @@
+import {useRouter} from '@tanstack/react-router'
+import {OTPInput,REGEXP_ONLY_DIGITS} from 'input-otp'
+import {useId} from 'react'
+export function OtpInput({label,value,onChange}:{label:string,value:string,onChange:(v:string)=>void}){const id=useId(),nonce=useRouter().options.ssr?.nonce;return <div><label htmlFor={id}>{label}</label><OTPInput id={id} value={value} onChange={onChange} maxLength={6} pattern={REGEXP_ONLY_DIGITS} autoComplete="one-time-code" nonce={nonce} noScriptCSSFallback={null} containerClassName="digits" render={({slots})=><>{slots.map((s,i)=><span key={i} aria-hidden="true" data-active={s.isActive}>{s.char}</span>)}</>}/></div>}
