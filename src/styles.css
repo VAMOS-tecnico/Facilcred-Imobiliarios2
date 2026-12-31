@@ -19,3 +19,54 @@
 .camera-box video{width:100%;height:auto;display:block}
 .camera-box .rowtools{display:flex;gap:10px;padding:10px;background:#fff}
 @media(max-width:480px){.photo-actions{grid-template-columns:1fr}}
+
+/* ===== Serviços / Vagas (integrado do site ArpoFlow) ===== */
+.svc-bar{height:82px}
+.svc-bar nav{gap:2.55vw}
+.svc-bar .current{position:relative;font-weight:bold}
+.svc-bar .current:after{content:"";position:absolute;bottom:-10px;width:100%;height:3px;background:var(--accent)}
+.svc-bar .fav{margin-left:auto}
+.svc-bar .dark,.svc-hero~footer .orange{font-weight:bold;padding:0 22px;height:46px;border-radius:9px;background:#102030;color:white}
+.svc-hero{background:#102233}
+.svc-hero .intro{padding:56px 0 112px}
+.svc-hero .eyebrow{display:flex;align-items:center;gap:12px;text-transform:uppercase;letter-spacing:2px;font-size:12px;font-weight:bold}
+.svc-hero .eyebrow:before{content:"";background:var(--accent);width:37px;height:3px}
+.svc-hero h1{font-size:clamp(64px,6.35vw,102px);line-height:.97;margin:20px 0 21px}
+.svc-hero h1 b{color:var(--accent)}
+.svc-hero p{font-size:20px}
+.finder{position:relative;display:grid;grid-template-columns:1.14fr 1.15fr 1fr 1fr .85fr;padding:22px;align-items:center;margin-top:-52px;background:white;border-radius:17px;box-shadow:0 9px 34px #1327391c}
+.finder label{display:flex;gap:13px;padding:0 22px;border-left:1px solid #dbe0e4;min-width:0;font-size:14px;font-weight:bold;align-items:start}
+.finder label:first-child{border:none;padding-left:10px}
+.finder span{position:relative;min-width:0;flex:1}
+.finder select,.finder input{font:normal 15px Arial;color:#52616f;display:block;margin-top:8px;height:21px;width:100%;appearance:none}
+.finder select{cursor:pointer;padding-right:15px}
+.finder span>svg{position:absolute;right:0;bottom:2px;pointer-events:none}
+.finder .orange{color:#101d29;background:var(--accent);height:58px;font-size:17px;font-weight:bold;border-radius:9px}
+.finder .orange:hover{background:#ff9758;color:#101d29}
+#services,#results{padding-top:54px}
+.tiles,.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
+.tiles button{position:relative;isolation:isolate;overflow:hidden;border-radius:15px;color:white;aspect-ratio:1.38;align-items:end;justify-content:start;text-align:left;font-size:19px;font-weight:bold;line-height:1.16;padding:20px;min-height:0}
+.tiles button:after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 25%,#061626ed);z-index:-1}
+.tiles img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;transition:.35s}
+.tiles button:hover img{transform:scale(1.06)}
+.tiles span{display:flex;align-items:center;gap:11px;position:relative;z-index:1}
+.tiles svg{width:26px;height:26px;color:#ff8b4d}
+.cards{margin:22px 0;grid-template-columns:repeat(3,1fr)}
+.cards article{position:relative;border:1px solid #dde2e7;border-radius:14px;overflow:hidden}
+.cards article>button:first-child{display:block;width:100%;text-align:left;padding:0 20px 21px;overflow-wrap:anywhere;min-height:0}
+.cards article img{width:calc(100% + 40px);max-width:none;margin:0 -20px 18px;aspect-ratio:2;object-fit:cover;border-radius:0}
+.cards article strong{font-size:13px;color:#af450f;display:block}
+.cards h3{font-size:21px;font-weight:bold;margin:4px 0}
+.cards article p{color:#52616f;margin:8px 0 15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cards .circle{position:absolute;right:13px;top:13px}
+.svc-detail-photos{display:grid;gap:12px}
+.svc-detail-photos img{width:100%;height:auto;object-fit:cover;border-radius:9px}
+dialog .option{display:flex;justify-content:start;padding:18px;border:1px solid #ccd4da;border-radius:8px;width:100%;margin:8px 0;background:white}
+dialog .option svg:last-child{margin-left:auto}
+dialog fieldset{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:14px 0}
+dialog fieldset label{display:flex;align-items:center;gap:9px;font-weight:normal}
+dialog fieldset input[type=checkbox]{width:auto;margin:0;accent-color:#ed6024}
+dialog label:has(>input[type=checkbox]){display:flex;align-items:flex-start;gap:9px}
+@media(max-width:1120px){.finder{padding:18px 12px}.finder label{padding:0 12px;gap:7px}.finder select,.finder input{font-size:14px}.tiles button{padding:14px;font-size:16px}}
+@media(max-width:960px){.finder{grid-template-columns:1fr 1fr;gap:20px 0;margin-top:-38px}.finder label:nth-child(3){border:0}.finder button{grid-column:1/-1;height:48px}.tiles,.cards{grid-template-columns:repeat(2,1fr)}.svc-hero .intro{padding:52px 0 90px}.svc-hero p{width:55%}}
+@media(max-width:640px){.tiles{gap:10px}.tiles button{aspect-ratio:1.05;padding:11px;font-size:15px}.cards{grid-template-columns:1fr}#services,#results{padding-top:36px}.finder{padding:18px 10px 10px;gap:16px 0}.finder label{padding:0 8px;font-size:13px}}

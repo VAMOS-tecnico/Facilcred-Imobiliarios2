@@ -41,14 +41,14 @@ async function newSession(env, email) {
 const isAdmin = (env, user) => !!user && !!env.ADMIN_EMAIL && user.email.toLowerCase() === String(env.ADMIN_EMAIL).toLowerCase();
 const row2rec = (r) => ({ id: r.id, revision: r.revision, data: JSON.parse(r.data), createdAt: r.created_at, updatedAt: r.updated_at });
 async function canRead(env, user, col) {
-  if (col === 'imoveis') return true; // catálogo público
+  if (col === 'imoveis' || col === 'anuncios') return true; // catálogo público + serviços públicos
   if (isAdmin(env, user)) return true;
-  if (col === 'propostas' || col === 'visitas') return !!user;
+  if (col === 'propostas' || col === 'visitas' || col === 'candidaturas') return !!user;
   return false;
 }
 async function canWrite(env, user, col) {
   if (isAdmin(env, user)) return true;
-  if (col === 'propostas' && user) return true;
+  if ((col === 'propostas' || col === 'anuncios' || col === 'candidaturas') && user) return true;
   return false;
 }
 async function api(req, env, url) {
@@ -142,7 +142,7 @@ async function api(req, env, url) {
       if (!(await canRead(env, user, col))) return err('Sem permissão para ler esta coleção.', 403);
       let q = `SELECT * FROM fc_records WHERE collection=?`;
       const binds = [col];
-      if (col === 'propostas' && !isAdmin(env, user)) { q += ` AND owner_email=?`; binds.push(user.email); }
+      if ((col === 'propostas' || col === 'candidaturas') && !isAdmin(env, user)) { q += ` AND owner_email=?`; binds.push(user.email); }
       if (col === 'visitas' && !isAdmin(env, user)) { q += ` AND owner_email=?`; binds.push(user.email); }
       const total = await env.DB.prepare(`SELECT COUNT(*) AS n FROM fc_records WHERE collection=?${col === 'propostas' && !isAdmin(env, user) ? ' AND owner_email=?' : ''}${col === 'visitas' && !isAdmin(env, user) ? ' AND owner_email=?' : ''}`).bind(...binds).first();
       const rows = await env.DB.prepare(q + ` ORDER BY created_at DESC LIMIT ? OFFSET ?`).bind(...binds, limit, offset).all();
@@ -160,7 +160,7 @@ async function api(req, env, url) {
       if (!(await canWrite(env, user, col))) return err('Sem permissão para editar esta coleção.', 403);
       const cur = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection=? AND id=?`).bind(col, id).first();
       if (!cur) return err('Registo não encontrado.', 404);
-      if (col === 'propostas' && !isAdmin(env, user) && cur.owner_email !== user.email) return err('Sem permissão.', 403);
+      if ((col === 'propostas' || col === 'anuncios' || col === 'candidaturas') && !isAdmin(env, user) && cur.owner_email !== user.email) return err('Sem permissão.', 403);
       const exp = body.expectedRevision;
       if (exp != null && Number(exp) !== cur.revision) return err('Registo alterado por outro utilizador. Atualize e tente de novo.', 409);
       const now = new Date().toISOString(), data = body.data || JSON.parse(cur.data);
@@ -172,7 +172,7 @@ async function api(req, env, url) {
       if (!(await canWrite(env, user, col))) return err('Sem permissão para apagar nesta coleção.', 403);
       const cur = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection=? AND id=?`).bind(col, id).first();
       if (!cur) return err('Registo não encontrado.', 404);
-      if (col === 'propostas' && !isAdmin(env, user) && cur.owner_email !== user.email) return err('Sem permissão.', 403);
+      if ((col === 'propostas' || col === 'anuncios' || col === 'candidaturas') && !isAdmin(env, user) && cur.owner_email !== user.email) return err('Sem permissão.', 403);
       const exp = url.searchParams.get('revision');
       if (exp != null && Number(exp) !== cur.revision) return err('Registo alterado. Atualize e tente de novo.', 409);
       await env.DB.prepare(`DELETE FROM fc_records WHERE collection=? AND id=?`).bind(col, id).run();
