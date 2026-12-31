@@ -100,3 +100,15 @@ header:has(>.svc-bar){height:auto!important;overflow:visible;display:block}
 .svc-bar{display:flex!important;height:auto!important;min-height:82px;padding:12px 0;margin-top:0!important;flex-wrap:wrap;align-content:flex-start;align-items:center;overflow:visible;position:static}
 .svc-bar nav{flex:1 1 100%;order:5;flex-wrap:wrap;row-gap:2px;margin:4px 0 0;justify-content:flex-start}
 .svc-bar nav button{white-space:nowrap;min-height:36px}
+@media(max-width:680px){
+header:has(>.svc-bar) .svc-bar{gap:6px 10px;padding:10px 0}
+.svc-bar .brand{font-size:22px}
+.svc-bar .brand svg{width:30px;height:30px}
+.svc-bar .fav{margin-left:auto}
+.svc-bar .fav span{display:none}
+.svc-bar .dark{height:40px;padding:0 14px;font-size:14px}
+.svc-bar .mobile{min-height:40px}
+.svc-bar nav{order:6;row-gap:0;column-gap:16px;margin:2px 0 0}
+.svc-bar nav button{min-height:34px;font-size:14px;padding:0}
+.svc-bar .current:after{bottom:-4px}
+}
