@@ -17,6 +17,8 @@ function Picture({src,alt}:{src:string,alt:string}){
     if(src.includes('ref-url-56c1e5e89418'))return <img src="https://images.unsplash.com/photo-1600210492486-724fe5c67fb0" {...props}/>
     if(src.includes('ref-url-d49f67014ff0'))return <img src="https://images.unsplash.com/photo-1613490493576-7fde63acd811" {...props}/>
     if(src.includes('ref-url-2d1c909dbb61'))return <img src="https://images.unsplash.com/photo-1600607687939-ce8a6c25118c" {...props}/>
+    // Link antigo da Moradia deixou de existir (404 no Unsplash): usar foto válida equivalente.
+    if(src.includes('photo-1512917774080-9991f1c3324e'))return <img src="https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=900&q=70" {...props}/>
   }
   if(attempt<2)return <img key="local" src={src} {...props}/>
   return <span className="photo-error" role="img" aria-label={alt+' — fotografia indisponível'}>Fotografia indisponível</span>
