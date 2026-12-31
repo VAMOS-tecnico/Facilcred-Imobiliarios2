@@ -88,6 +88,43 @@ async function api(req, env, url) {
     return json({ revoked: true }, 200, { 'set-cookie': 'fc_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0' });
   }
   if (p === '/api/auth/session') return json({ visitor: user ? { id: user.id, email: user.email, name: user.name } : null });
+  // ---- Sincronização interna Painel -> Marketplace (Serviços) ----
+  // Protegida por chave secreta do servidor (env.SYNC_KEY). O Painel aprova/apaga
+  // anúncios de serviços e este endpoint replica a decisão na base pública.
+  if (p === '/api/internal/servicos/sync' && method === 'POST') {
+    const key = req.headers.get('x-fc-sync-key') || '';
+    if (!((env.SYNC_KEY && key === env.SYNC_KEY) || isAdmin(env, user))) return err('Não autorizado.', 401);
+    const id = String(body.id || '').trim();
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(id)) return err('Identificador inválido.');
+    const now = new Date().toISOString();
+    if (body.action === 'remove') {
+      await env.DB.prepare(`DELETE FROM fc_records WHERE collection='anuncios' AND id=?`).bind(id).run();
+      return json({ ok: true, action: 'remove', id });
+    }
+    if (body.action !== 'create' && body.action !== 'update') return err('Ação inválida.');
+    const data = body.data || {};
+    const cur = await env.DB.prepare(`SELECT revision FROM fc_records WHERE collection='anuncios' AND id=?`).bind(id).first();
+    if (cur) {
+      await env.DB.prepare(`UPDATE fc_records SET data=?, revision=revision+1, updated_at=? WHERE collection='anuncios' AND id=?`)
+        .bind(JSON.stringify(data), now, id).run();
+      return json({ ok: true, action: 'update', id, revision: cur.revision + 1 });
+    }
+    await env.DB.prepare(`INSERT INTO fc_records (collection,id,revision,data,owner_email,created_at,updated_at) VALUES ('anuncios',?,1,?,?,?,?)`)
+      .bind(id, JSON.stringify(data), String(body.owner_email || '').toLowerCase() || null, now, now).run();
+    return json({ ok: true, action: 'create', id, revision: 1 });
+  }
+  if (p === '/api/internal/servicos/candidaturas' && method === 'GET') {
+    const key = req.headers.get('x-fc-sync-key') || '';
+    if (!((env.SYNC_KEY && key === env.SYNC_KEY) || isAdmin(env, user))) return err('Não autorizado.', 401);
+    const rows = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection='candidaturas' ORDER BY created_at DESC LIMIT 500`).all();
+    return json({ records: (rows.results || []).map(row2rec) });
+  }
+  if (p === '/api/internal/servicos/anuncios' && method === 'GET') {
+    const key = req.headers.get('x-fc-sync-key') || '';
+    if (!((env.SYNC_KEY && key === env.SYNC_KEY) || isAdmin(env, user))) return err('Não autorizado.', 401);
+    const rows = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection='anuncios' ORDER BY created_at DESC LIMIT 500`).all();
+    return json({ records: (rows.results || []).map(row2rec) });
+  }
   // ---- Feed público (marketplace lê do Painel) ----
   if (p === '/api/public/imoveis') {
     const cors = { 'access-control-allow-origin': '*' };
@@ -146,7 +183,12 @@ async function api(req, env, url) {
       if (col === 'visitas' && !isAdmin(env, user)) { q += ` AND owner_email=?`; binds.push(user.email); }
       const total = await env.DB.prepare(`SELECT COUNT(*) AS n FROM fc_records WHERE collection=?${col === 'propostas' && !isAdmin(env, user) ? ' AND owner_email=?' : ''}${col === 'visitas' && !isAdmin(env, user) ? ' AND owner_email=?' : ''}`).bind(...binds).first();
       const rows = await env.DB.prepare(q + ` ORDER BY created_at DESC LIMIT ? OFFSET ?`).bind(...binds, limit, offset).all();
-      return json({ records: (rows.results || []).map(row2rec), total: total?.n ?? 0 });
+      let recs = (rows.results || []).map(row2rec);
+      // Serviços: público só vê aprovados (ou sem estado, compatibilidade) e os seus próprios.
+      if (col === 'anuncios' && !isAdmin(env, user)) {
+        recs = recs.filter((r, i) => { const st = r.data?.estado; const owner = (rows.results[i] || {}).owner_email; return !st || st === 'aprovado' || (!!user && owner === user.email); });
+      }
+      return json({ records: recs, total: total?.n ?? 0 });
     }
     if (method === 'POST' && !id) {
       if (!(await canWrite(env, user, col))) return err('Sem permissão para criar nesta coleção.', 403);

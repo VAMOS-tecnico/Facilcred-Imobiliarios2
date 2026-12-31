@@ -72,7 +72,7 @@ export function Servicos(){
  }
  async function register(e:any){
   e.preventDefault();wait(true);report('')
-  const f=new FormData(e.currentTarget),data:any={categoria:types[type]}
+  const f=new FormData(e.currentTarget),data:any={categoria:types[type],estado:'pendente'}
   for(const k of ['titulo','telefone','provincia','cidade','distrito'])data[k]=String(f.get(k)).trim()
   data.descricao=[...f.getAll('jobs'),f.get('experience')&&f.get('experience')+' anos de experiência',f.get('size')&&'Carroçaria de '+f.get('size'),f.get('capacity')&&f.get('capacity')+' kg',f.get('details')].filter(Boolean).join(' · ')
   for(const k of ['foto','obra','extra']){const v=(pics[k]||'').trim();if(v)data[k]=v}
@@ -133,7 +133,7 @@ export function Servicos(){
  {type!==2&&<>{(type?[['foto','Foto da viatura']]:[['foto','Foto de perfil'],['obra','Foto a trabalhar'],['extra','Outra foto de trabalho (opcional)']]).map(([k,s])=><PhotoPicker key={k} label={s} value={pics[k]||''} onChange={v=>SetPics(p=>({...p,[k]:v}))}/>)}</>}
  <label><input required type="checkbox"/>Autorizo a divulgação pública dos dados, telefone e fotos deste anúncio e tenho autorização para os utilizar.</label>
  {error&&<p role="alert">{error}</p>}<button disabled={busy} className="orange">{busy?'A registar…':'Registar anúncio'}</button></form>}
- {modal==='success'&&<><h2>Anúncio registado</h2><p>O seu anúncio já aparece na lista pública de Serviços.</p><button className="dark" onClick={()=>{show('');run()}}>Ver anúncios</button></>}
+ {modal==='success'&&<><h2>Anúncio registado</h2><p>O seu anúncio foi enviado para análise no Painel. Depois de aprovado pelo proprietário, aparece na lista pública de Serviços.</p><button className="dark" onClick={()=>{show('');run()}}>Ver anúncios</button></>}
  {modal==='detail'&&item&&<><h2>{item.titulo}</h2><p>{[item.cidade,item.provincia].filter(Boolean).join(' · ')}{item.distrito&&item.distrito!==item.cidade?' · '+item.distrito:''}</p>
  {detailPhotos.length?<div className="svc-detail-photos">{detailPhotos.map((p,i)=><Photo key={i} src={p} alt={'Foto '+(i+1)+' de '+item.titulo}/>)}</div>:<Photo src={photos[(item.categoria==='Viaturas'?4:1) as number]} alt={item.titulo}/>}
  <p>{item.descricao}</p>
