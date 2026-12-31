@@ -18,15 +18,6 @@ const types=['Pedreiros','Viaturas','Vagas']
 const icons=[HardHat,Truck,BriefcaseBusiness]
 const services:string[]=['Construção de casas','Reformas','Mudanças','Transporte de materiais','Montagem de tetos','Reboco','Construção de apartamentos']
 const picIdx:number[]=[1,2,3,4,6,0,5]
-const demos=[
-['António Macamo',0,'Maputo','Matola','Matola','Construção de casas · Reboco · 9 anos de experiência',1],
-['Carrinha de caixa aberta',1,'Sofala','Beira','Beira','Mudanças · Ajuda a carregar e descarregar · Caixa de 3 × 2 m · 1,5 t',3],
-['Luísa Manuel',0,'Maputo Cidade','Maputo','KaMavota','Montagem de tetos · Reformas · 6 anos de experiência',0],
-['Camião de carga',1,'Maputo','Matola','Matola','Transporte de materiais · Areia, pedrinhas e ferramentas · Caixa de 5 × 2 m · 8 t',4],
-['João Mussa',0,'Nampula','Nampula','Nampula','Construção de apartamentos · Reboco · 12 anos de experiência',5],
-['Pedreiro para moradia',2,'Maputo','Matola','Matola','Construção de casas · Experiência em alvenaria e reboco',1],
-['Aplicador de tetos',2,'Sofala','Beira','Beira','Montagem de tetos · Reformas de apartamentos',2]
-].map(([titulo,t,provincia,cidade,distrito,descricao,p],i)=>({titulo,categoria:types[+t],provincia,cidade,distrito,descricao,foto:photos[+p],id:'demo'+i,demo:true}))
 const norm=(s:string)=>String(s||'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
 const blank={categoria:'',provincia:'',cidade:'',distrito:'',service:'',fav:false}
 const safeSrc=(s:any):string=>{
@@ -64,7 +55,7 @@ export function Servicos(){
  useEffect(()=>{const id=new URLSearchParams(location.search).get('servico');if(id&&rows.length){const found=rows.find(x=>x.id===id);if(found){pick(found);show('detail')}}},[rows])
  function run(q=blank){set(q);search(q);toggle(false);setTimeout(()=>document.getElementById('results')?.scrollIntoView(),20)}
  function fav(id:string){const next=favorites.includes(id)?favorites.filter(x=>x!==id):[...favorites,id];save(next);try{localStorage.setItem('fc-favs',JSON.stringify(next))}catch{}}
- const results=[...rows,...(rows.length?[]:demos)].filter(x=>
+ const results=rows.filter(x=>
   (!query.fav||favorites.includes(x.id))&&(!query.categoria||x.categoria===query.categoria)&&(!query.provincia||query.provincia===x.provincia)&&norm(x.cidade).includes(norm(query.cidade))&&norm(x.distrito).includes(norm(query.distrito))&&(!query.service||x.categoria!==types[2]&&norm(x.descricao).includes(norm(query.service))))
  function advertise(t=0){
   choose(t);SetPics({foto:'',obra:'',extra:''})
@@ -109,12 +100,12 @@ export function Servicos(){
  <form className="wrap finder" onSubmit={e=>{e.preventDefault();run({...filters,service:'',fav:false})}}>
  {([['categoria','Serviço',HardHat,'Todos os serviços'],['provincia','Província',Map,'Todas as províncias'],['cidade','Cidade',Building2,'Qualquer cidade'],['distrito','Distrito',MapPin,'Qualquer distrito']] as const).map(([k,label,Icon,hint],i)=><label key={k}><Icon/><span>{label}{i<2?<><select value={(filters as any)[k]} onChange={e=>set({...filters,[k]:e.target.value})}><option value="">{hint}</option>{(i?provinces:types).map(x=><option key={x}>{x}</option>)}</select><ChevronDown size={16}/></>:<input list={k} value={(filters as any)[k]} placeholder={hint} onChange={e=>set({...filters,[k]:e.target.value})}/>}</span></label>)}
  <button className="orange"><Search/>Pesquisar</button></form>
- {(['cidade','distrito'] as const).map(k=><datalist id={k} key={k}>{Array.from(new Set((rows.length?rows:demos).filter(x=>!filters.provincia||x.provincia===filters.provincia).map(x=>x[k]))).map(x=><option key={x} value={x}/>)}</datalist>)}
+ {(['cidade','distrito'] as const).map(k=><datalist id={k} key={k}>{Array.from(new Set(rows.filter(x=>!filters.provincia||x.provincia===filters.provincia).map(x=>x[k]))).map(x=><option key={x} value={x}/>)}</datalist>)}
  <section className="wrap" id="services"><div className="heading"><h2>Serviços populares</h2>{[-1,1].map(d=><button key={d} className="circle" aria-label={d<0?'Anterior':'Seguinte'} onClick={()=>move((slide+7+d)%7)}>{d<0?<ArrowLeft/>:<ArrowRight/>}</button>)}</div>
  <div className="tiles">{[0,1,2,3].map(n=>{const i:number=(slide+n)%7,Icon=([BrickWall,PaintRoller,Boxes,Truck,HardHat,BrickWall,Building2] as any[])[i];return <button key={i} onClick={()=>run({...blank,service:services[i]})}><Photo src={photos[picIdx[i]]} alt={services[i]}/><span><Icon/>{services[i]}</span></button>})}</div></section>
  <section id="results" className="wrap"><div className="heading"><h2>{query.fav?'Favoritos':query.service||query.categoria||'Anúncios recentes'}</h2><button onClick={()=>run()}>Ver todos</button></div>
  {status&&<button onClick={load}>{status} Tentar novamente</button>}
- {!rows.length&&<p>Exemplos de demonstração • Contactos indisponíveis</p>}
+ {!rows.length&&<p>Ainda não há anúncios de Serviços publicados.</p>}
  <div className="cards">{results.map(x=><article key={x.id}><button onClick={()=>{pick(x);show('detail')}}>{safeSrc(x.foto)?<Photo key={safeSrc(x.foto)} src={safeSrc(x.foto)} alt={x.titulo}/>:<Photo src={photos[(x.categoria==='Viaturas'?4:1) as number]} alt={x.titulo}/>}<strong>{x.categoria}</strong><h3>{x.titulo}</h3><p>{x.cidade}, {x.provincia}</p><p>{x.descricao}</p><b>{x.categoria==='Vagas'?'Ver vaga':'Ver detalhes'} →</b></button><button className="circle" aria-label="Guardar favorito" aria-pressed={favorites.includes(x.id)} onClick={()=>fav(x.id)}><Heart fill={favorites.includes(x.id)?'#ff7939':'none'}/></button></article>)}</div>
  {!results.length&&<p>{query.fav?'Use o coração para guardar anúncios neste dispositivo.':'Nenhum anúncio encontrado. Experimente outra localização ou serviço.'}</p>}</section></main>
  <footer><div className="wrap bar"><span>Fácilcred Imobiliários</span><button className="orange" onClick={()=>advertise(0)}>Criar anúncio <Plus/></button></div></footer>
@@ -137,7 +128,7 @@ export function Servicos(){
  {modal==='detail'&&item&&<><h2>{item.titulo}</h2><p>{[item.cidade,item.provincia].filter(Boolean).join(' · ')}{item.distrito&&item.distrito!==item.cidade?' · '+item.distrito:''}</p>
  {detailPhotos.length?<div className="svc-detail-photos">{detailPhotos.map((p,i)=><Photo key={i} src={p} alt={'Foto '+(i+1)+' de '+item.titulo}/>)}</div>:<Photo src={photos[(item.categoria==='Viaturas'?4:1) as number]} alt={item.titulo}/>}
  <p>{item.descricao}</p>
- {item.demo?<p>Demonstração sem contacto real.</p>:<>
+ <>
   <div className="rowtools">
    {/^\d{9}$/.test(tel9(item.telefone))&&<a href={'tel:+'+tel}><Phone/>+{tel}</a>}
    <a target="_blank" rel="noopener noreferrer" href={'https://wa.me/?text='+encodeURIComponent('Veja este serviço na FácilCred: '+item.titulo+' · '+shareLink)}><Share2/> Partilhar no WhatsApp</a>
