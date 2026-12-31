@@ -16,9 +16,7 @@ import {fc} from '../fc-api'
 const sdk=()=> fc as any
 import {Photo} from '../Photo'
 import {Account} from '../Account'
-import {Servicos} from '../Servicos'
 function Home(){
-if(location.pathname.replace(/\/+$/,'')==='/servicos')return <Servicos/>
 const [account,showAccount]=useState<string|null>(null),[intent,I]=useState('Interesse'),[rooms,H]=useState(''),[current,P]=useState(0)
 function login(id=''){dialog.current?.close();showAccount(id)}
 const [items,setItems]=useState<Item[]>([]),[error,fail]=useState(''),[fav,save]=useState<string[]>([]),[q,set]=useState(initial),[filter,apply]=useState(initial),[view,show]=useState(''),[offset,slide]=useState(0),[item,select]=useState<Item|null>(null),[status,report]=useState(''),[me,setMe]=useState<any>(null)
