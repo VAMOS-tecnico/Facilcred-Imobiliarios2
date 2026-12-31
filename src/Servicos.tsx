@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
-import {House,Heart,Plus,X,Search,MapPin,HardHat,Truck,BriefcaseBusiness,ArrowLeft,ArrowRight,ChevronDown,Building2,Map,Boxes,PaintRoller,BrickWall,Phone,MessageCircle,Link2,Share2,Menu} from 'lucide-react'
+import {House,Heart,Plus,X,Search,MapPin,HardHat,Truck,BriefcaseBusiness,ArrowLeft,ArrowRight,ChevronDown,Building2,Map,Boxes,PaintRoller,BrickWall,Phone,MessageCircle,Link2,Share2,Menu,Zap,Wrench,DraftingCompass,Ruler} from 'lucide-react'
 import {fc} from './fc-api'
 import {PhotoPicker} from './PhotoPicker'
 import {Account} from './Account'
@@ -14,8 +14,8 @@ const photos:string[]=[
 '/assets/servicos/pedreiro-3.webp',
 '/assets/servicos/vaga-tetos.webp']
 const provinces=['Cabo Delgado','Gaza','Inhambane','Manica','Maputo','Maputo Cidade','Nampula','Niassa','Sofala','Tete','Zambézia']
-const types=['Pedreiros','Viaturas','Vagas']
-const icons=[HardHat,Truck,BriefcaseBusiness]
+const types=['Pedreiros','Viaturas','Eletricistas','Canalização','Pintores','Arquitetores','Vagas']
+const icons=[HardHat,Truck,Zap,Wrench,PaintRoller,DraftingCompass,BriefcaseBusiness]
 const services:string[]=['Construção de casas','Reformas','Mudanças','Transporte de materiais','Montagem de tetos','Reboco','Construção de apartamentos']
 const picIdx:number[]=[1,2,3,4,6,0,5]
 const norm=(s:string)=>String(s||'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
@@ -29,6 +29,7 @@ const safeSrc=(s:any):string=>{
   return ''
 }
 const tel9=(s:any)=>String(s||'').replace(/\D/g,'').replace(/^258/,'').slice(-9)
+const jobsPorTipo:string[][]=[services.filter((_,i)=>i!==2&&i!==3),['Mudanças','Ajuda a carregar e descarregar','Transporte de materiais','Areia e pedrinhas','Ferramentas e equipamentos'],['Instalações elétricas','Reparações','Quadros elétricos','Iluminação','Manutenção'],['Canalização','Esgotos','Fugas de água','Casas de banho','Redes de água'],['Pintura de interiores','Pintura de exteriores','Texturas','Acabamentos','Reformas'],['Projetos de casas','Projetos de apartamentos','Desenhos técnicos','Licenças de obra','Remodelações']]
 
 export function Servicos(){
  const [rows,setRows]=useState<any[]>([]),[status,setStatus]=useState(''),[favorites,save]=useState<string[]>([]),[filters,set]=useState(blank),[query,search]=useState(blank),[slide,move]=useState(0),[menu,toggle]=useState(false),[modal,show]=useState(''),[item,pick]=useState<any>(null),[type,choose]=useState(0),[busy,wait]=useState(false),[error,report]=useState(''),[message,compose]=useState(''),[me,setMe]=useState<any>(null),[account,showAccount]=useState(false),[pics,SetPics]=useState<Record<string,string>>({foto:'',obra:'',extra:''}),[candMsg,setCandMsg]=useState(''),[sec,setSec]=useState('')
@@ -54,11 +55,15 @@ export function Servicos(){
  useEffect(()=>{report('');compose('');setCandMsg('');toggle(false);if(modal)dialog.current?.showModal();else dialog.current?.close()},[modal])
  useEffect(()=>{const id=new URLSearchParams(location.search).get('servico');if(id&&rows.length){const found=rows.find(x=>x.id===id);if(found){pick(found);show('detail')}}},[rows])
  function run(q=blank){set(q);search(q);toggle(false);setTimeout(()=>document.getElementById('results')?.scrollIntoView(),20)}
- const labels=['Serviços','Pedreiros','Viaturas','Vagas de emprego']
+ const labels=['Serviços','Pedreiros','Viaturas','Eletricistas','Canalização','Pintores','Arquitetores','Vagas de emprego']
  const cover=[
   [0,'Encontre pedreiros','e viaturas','Da construção à mudança, encontre ajuda perto de si.'],
   [1,'Pedreiros para','a sua obra','Compare experiência e trabalhos em construção, reboco, reformas e montagem de tetos.'],
   [4,'Aluguer de','viaturas','Compare a capacidade de carga e as dimensões da carroçaria para mudanças e transporte de materiais.'],
+  [2,'Eletricistas para','a sua casa','Compare experiência em instalações elétricas, reparações, quadros e iluminação.'],
+  [5,'Canalização e','águas','Compare experiência em canalização, esgotos, fugas, casas de banho e redes de água.'],
+  [3,'Pintores para','a sua casa','Compare experiência em pintura de interiores e exteriores, texturas e acabamentos.'],
+  [1,'Arquitetores e','projetos','Compare experiência em projetos de casas, apartamentos, desenhos e licenças de obra.'],
   [6,'Vagas de','emprego','Consulte os requisitos de cada vaga e envie a sua candidatura pelo WhatsApp do anunciante.']
  ] as const
  const section=types.indexOf(query.categoria)+1
@@ -69,7 +74,7 @@ export function Servicos(){
  }
  function fav(id:string){const next=favorites.includes(id)?favorites.filter(x=>x!==id):[...favorites,id];save(next);try{localStorage.setItem('fc-favs',JSON.stringify(next))}catch{}}
  const results=rows.filter(x=>
-  (!query.fav||favorites.includes(x.id))&&(!query.categoria||x.categoria===query.categoria)&&(!query.provincia||query.provincia===x.provincia)&&norm(x.cidade).includes(norm(query.cidade))&&norm(x.distrito).includes(norm(query.distrito))&&(!query.service||x.categoria!==types[2]&&norm(x.descricao).includes(norm(query.service))))
+  (!query.fav||favorites.includes(x.id))&&(!query.categoria||x.categoria===query.categoria)&&(!query.provincia||query.provincia===x.provincia)&&norm(x.cidade).includes(norm(query.cidade))&&norm(x.distrito).includes(norm(query.distrito))&&(!query.service||x.categoria!=='Vagas'&&norm(x.descricao).includes(norm(query.service))))
  function advertise(t=0){
   choose(t);SetPics({foto:'',obra:'',extra:''})
   if(!me){show('');showAccount(true)}else show('form')
@@ -82,6 +87,7 @@ export function Servicos(){
   for(const k of ['foto','obra','extra']){const v=(pics[k]||'').trim();if(v)data[k]=v}
   if(type===0&&!data.foto){report('Adicione a foto de perfil (ficheiros, câmara ou link).');wait(false);return}
   if(type===1&&!data.foto){report('Adicione a foto da viatura (ficheiros, câmara ou link).');wait(false);return}
+  if(type>=2&&type<=5&&!data.foto){report('Adicione a foto de perfil (ficheiros, câmara ou link).');wait(false);return}
   try{
    await fc.data.create('anuncios',data)
    show('success');await load();set(blank);search(blank)
@@ -116,7 +122,7 @@ export function Servicos(){
  {(['cidade','distrito'] as const).map(k=><datalist id={k} key={k}>{Array.from(new Set(rows.filter(x=>!filters.provincia||x.provincia===filters.provincia).map(x=>x[k]))).map(x=><option key={x} value={x}/>)}</datalist>)}
  {!section&&!query.fav&&<section className="wrap" id="services"><div className="heading"><h2>Serviços populares</h2>{[-1,1].map(d=><button key={d} className="circle" aria-label={d<0?'Anterior':'Seguinte'} onClick={()=>move((slide+7+d)%7)}>{d<0?<ArrowLeft/>:<ArrowRight/>}</button>)}</div>
  <div className="tiles">{[0,1,2,3].map(n=>{const i:number=(slide+n)%7,Icon=([BrickWall,PaintRoller,Boxes,Truck,HardHat,BrickWall,Building2] as any[])[i];return <button key={i} onClick={()=>run({...blank,service:services[i]})}><Photo src={photos[picIdx[i]]} alt={services[i]}/><span><Icon/>{services[i]}</span></button>})}</div></section>}
- <section id="results" className="wrap"><div className="heading"><h2>{query.fav?'Favoritos':query.service||['Anúncios recentes','Perfis de pedreiros','Viaturas para alugar','Vagas disponíveis'][section]}</h2>{section>0?<button onClick={()=>advertise(section-1)}><Plus/>{['Sou pedreiro','Anunciar viatura','Anunciar vaga'][section-1]}</button>:<button onClick={()=>run()}>Ver todos</button>}</div>
+ <section id="results" className="wrap"><div className="heading"><h2>{query.fav?'Favoritos':query.service||['Anúncios recentes','Perfis de pedreiros','Viaturas para alugar','Eletricistas disponíveis','Canalizadores disponíveis','Pintores disponíveis','Arquitetores disponíveis','Vagas disponíveis'][section]}</h2>{section>0?<button onClick={()=>advertise(section-1)}><Plus/>{['Sou pedreiro','Anunciar viatura','Sou eletricista','Sou canalizador','Sou pintor','Sou arquitetor','Anunciar vaga'][section-1]}</button>:<button onClick={()=>run()}>Ver todos</button>}</div>
  {section>0&&(query.cidade||query.distrito||query.provincia)&&<button onClick={()=>run({...blank,categoria:query.categoria})}>Limpar localização <X/></button>}
  {status&&<button onClick={load}>{status} Tentar novamente</button>}
  {!rows.length&&<p>Ainda não há anúncios de Serviços publicados.</p>}
@@ -124,18 +130,18 @@ export function Servicos(){
  {!results.length&&<p>{query.fav?'Use o coração para guardar anúncios neste dispositivo.':'Nenhum anúncio encontrado. Experimente outra localização ou serviço.'}</p>}</section></main>
  <footer><div className="wrap bar"><span>Fácilcred Imobiliários</span><button className="orange" onClick={()=>advertise(0)}>Criar anúncio <Plus/></button></div></footer>
  <dialog ref={dialog} onCancel={()=>show('')}><button className="close circle" aria-label="Fechar" disabled={busy} onClick={()=>show('')}><X/></button>
- {modal==='add'&&<><h2>O que quer anunciar?</h2>{['Sou pedreiro','Alugo a minha viatura','Tenho uma vaga'].map((s,i)=>{const Icon=icons[i];return <button className="option" key={s} onClick={()=>advertise(i)}><Icon/>{s}<ArrowRight/></button>})}</>}
- {modal==='form'&&<form onSubmit={register}><h2>{['Inscrever pedreiro','Inscrever viatura','Anunciar vaga'][type]}</h2>
+ {modal==='add'&&<><h2>O que quer anunciar?</h2>{['Sou pedreiro','Alugo a minha viatura','Sou eletricista','Sou canalizador','Sou pintor','Sou arquitetor','Tenho uma vaga'].map((s,i)=>{const Icon=icons[i];return <button className="option" key={s} onClick={()=>advertise(i)}><Icon/>{s}<ArrowRight/></button>})}</>}
+ {modal==='form'&&<form onSubmit={register}><h2>{['Inscrever pedreiro','Inscrever viatura','Inscrever eletricista','Inscrever canalizador','Inscrever pintor','Inscrever arquitetor','Anunciar vaga'][type]}</h2>
  <p>Está com conta criada. As fotos podem vir dos ficheiros do dispositivo, da câmara ou de um link.</p>
- <label>{['Nome profissional','Tipo e modelo da viatura','Título da vaga'][type]}<input required name="titulo" maxLength={90}/></label>
+ <label>{['Nome profissional','Tipo e modelo da viatura','Nome profissional','Nome profissional','Nome profissional','Nome profissional / atelier','Título da vaga'][type]}<input required name="titulo" maxLength={90}/></label>
  <label>Província<select required name="provincia"><option value="">Escolha a província</option>{provinces.map(p=><option key={p}>{p}</option>)}</select></label>
  <label>Cidade<input required name="cidade" maxLength={60}/></label><label>Distrito<input required name="distrito" maxLength={60}/></label>
  <label>Telefone com WhatsApp (+258)<input required name="telefone" type="tel" pattern="[0-9]{9}" placeholder="9 dígitos"/></label>
- {type!==2&&<fieldset><legend>Serviços prestados</legend>{(type?['Mudanças','Ajuda a carregar e descarregar','Transporte de materiais','Areia e pedrinhas','Ferramentas e equipamentos']:services.filter((_,i)=>i!==2&&i!==3)).map(s=><label key={s}><input type="checkbox" name="jobs" value={s}/>{s}</label>)}</fieldset>}
- {type===0&&<label>Anos de experiência<input required name="experience" type="number" min="0" max="90"/></label>}
+ {type!==6&&<fieldset><legend>Serviços prestados</legend>{jobsPorTipo[type].map(s=><label key={s}><input type="checkbox" name="jobs" value={s}/>{s}</label>)}</fieldset>}
+ {(type===0||(type>=2&&type<=5))&&<label>Anos de experiência<input required name="experience" type="number" min="0" max="90"/></label>}
  {type===1&&<><label>Dimensões da carroçaria (comprimento × largura × altura)<input required name="size" placeholder="3 × 2 × 1 m" maxLength={60}/></label><label>Carga máxima em kg<input required name="capacity" type="number" min="1" max="150000"/></label></>}
- <label>{['Habilidades e trabalhos realizados','Condições de aluguer e preços','Trabalho, requisitos e remuneração'][type]}<textarea required name="details" maxLength={1000}/></label>
- {type!==2&&<>{(type?[['foto','Foto da viatura']]:[['foto','Foto de perfil'],['obra','Foto a trabalhar'],['extra','Outra foto de trabalho (opcional)']]).map(([k,s])=><PhotoPicker key={k} label={s} value={pics[k]||''} onChange={v=>SetPics(p=>({...p,[k]:v}))}/>)}</>}
+ <label>{['Habilidades e trabalhos realizados','Condições de aluguer e preços','Habilidades e trabalhos realizados','Habilidades e trabalhos realizados','Habilidades e trabalhos realizados','Serviços de projeto e trabalhos realizados','Trabalho, requisitos e remuneração'][type]}<textarea required name="details" maxLength={1000}/></label>
+ {type!==6&&<>{(type===1?[['foto','Foto da viatura']]:[['foto','Foto de perfil'],['obra','Foto a trabalhar'],['extra','Outra foto de trabalho (opcional)']]).map(([k,s])=><PhotoPicker key={k} label={s} value={pics[k]||''} onChange={v=>SetPics(p=>({...p,[k]:v}))}/>)}</>}
  <label><input required type="checkbox"/>Autorizo a divulgação pública dos dados, telefone e fotos deste anúncio e tenho autorização para os utilizar.</label>
  {error&&<p role="alert">{error}</p>}<button disabled={busy} className="orange">{busy?'A registar…':'Registar anúncio'}</button></form>}
  {modal==='success'&&<><h2>Anúncio registado</h2><p>O seu anúncio foi enviado para análise no Painel. Depois de aprovado pelo proprietário, aparece na lista pública de Serviços.</p><button className="dark" onClick={()=>{show('');run()}}>Ver anúncios</button></>}
