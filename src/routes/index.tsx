@@ -7,7 +7,7 @@ const plans=['Gratuito · 1 imóvel · 0 MT','Proprietário · 5 imóveis · 250
 const boosts=['Sem destaque','7 dias · 150 MT','30 dias · 500 MT']
 const purpose=(s?:string)=>s==='Aluguel'?'Arrendamento':s||''
 const ADMIN_FEED='https://facilcred-painel-imobiliario.contacto-negobotmoz.workers.dev/api/public/imoveis'
-const safePhoto=(s:string)=>/^https:\/\/\S+$/i.test(s)||/^\/assets\/[\w./-]+\.(webp|png|jpe?g)$/i.test(s)
+const safePhoto=(s:string)=>/^https:\/\/\S+$/i.test(s)||/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(s)||/^\/assets\/[\w./-]+\.(webp|png|jpe?g)$/i.test(s)
 type Item={id:string;nome:string;tipo?:string;modo?:string;local?:string;preco?:number|null;area?:number|null;quartos?:number|null;vagas?:number|null;descricao?:string;foto?:string;galeria?:string;whatsapp?:string}
 const clean=(s:string)=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
 const money=(n:number)=>n.toLocaleString('pt-MZ')+' MT'
