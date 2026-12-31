@@ -31,7 +31,7 @@ const safeSrc=(s:any):string=>{
 const tel9=(s:any)=>String(s||'').replace(/\D/g,'').replace(/^258/,'').slice(-9)
 
 export function Servicos(){
- const [rows,setRows]=useState<any[]>([]),[status,setStatus]=useState(''),[favorites,save]=useState<string[]>([]),[filters,set]=useState(blank),[query,search]=useState(blank),[slide,move]=useState(0),[menu,toggle]=useState(false),[modal,show]=useState(''),[item,pick]=useState<any>(null),[type,choose]=useState(0),[busy,wait]=useState(false),[error,report]=useState(''),[message,compose]=useState(''),[me,setMe]=useState<any>(null),[account,showAccount]=useState(false),[pics,SetPics]=useState<Record<string,string>>({foto:'',obra:'',extra:''}),[candMsg,setCandMsg]=useState(''),[sec,setSec]=useState('')
+ const [rows,setRows]=useState<any[]>([]),[status,setStatus]=useState(''),[favorites,save]=useState<string[]>([]),[filters,set]=useState(blank),[query,search]=useState(blank),[slide,move]=useState(0),[menu,toggle]=useState(false),[modal,show]=useState(''),[item,pick]=useState<any>(null),[type,choose]=useState(0),[busy,wait]=useState(false),[error,report]=useState(''),[message,compose]=useState(''),[me,setMe]=useState<any>(null),[account,showAccount]=useState(false),[pics,SetPics]=useState<Record<string,string>>({foto:'',obra:'',extra:''}),[candMsg,setCandMsg]=useState(''),[sec,setSec]=useState('Serviços')
  const dialog=useRef<HTMLDialogElement>(null)
  async function load(){
   try{
