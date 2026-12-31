@@ -12,7 +12,8 @@ type Item={id:string;nome:string;tipo?:string;modo?:string;local?:string;preco?:
 const clean=(s:string)=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
 const money=(n:number)=>n.toLocaleString('pt-MZ')+' MT'
 const initial={modo:'',tipo:'',local:'',max:''},types=['Casa','Apartamento','Terreno','Comercial']
-const sdk=()=> (window as any).arpoflow
+import {fc} from '../fc-api'
+const sdk=()=> fc as any
 import {Photo} from '../Photo'
 import {Account} from '../Account'
 function Home(){

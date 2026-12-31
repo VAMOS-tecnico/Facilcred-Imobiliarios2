@@ -10,7 +10,8 @@ const choices=[['Casa','Apartamento','Terreno','Comercial'],['Venda','Aluguel']]
 const photos=['56c1e5e89418982f9e0ab844a60848f55f051a2dadd5c298cb1cc68d7ed9c8e9','d49f67014ff0e47c76bda112f683cc663f7aac9a175157077f38ba2054804080','2d1c909dbb61bdc6f979bb370935c5f36af6d857ba251f0aa9562f27a1b3daaf'].map(s=>'/assets/ref-url-'+s+'.webp')
 function example(){return [photos.map((foto,i)=>({id:String(i+1),data:{foto,tipo:i===1?'Casa':'Apartamento',local:['Polana Cimento A, KaMpfumo, Cidade de Maputo','Matola A, Matola, Maputo','Macúti, Beira, Sofala'][i],modo:i===2?'Aluguel':'Venda',preco:[8500000,15300000,32000][i],area:[87,310,105][i],quartos:2,vagas:1,descricao:'Imóvel ilustrativo com varanda.'}})),[{id:'4',data:{nome:'Ana Exemplo',email:'ana@example.test',pedido:'Anúncio para análise · Proprietário · 5 imóveis · 250 MT/mês · 7 dias · 150 MT · Pré-inscrição sem cobrança — Casa de 120 m² na Matola para venda.'}},{id:'5',data:{nome:'Leo Exemplo',email:'leo@example.test',pedido:'Interesse em 1 — Posso agendar uma visita?',etapa:'Em análise'}}]]}
 const label=(s:string)=>s==='Aluguel'?'Arrendamento':s
-const api=()=> (window as any).arpoflow.data
+import {fc} from '../fc-api'
+const api=()=> fc.data
 async function read(name:string){const rows:any[]=[];while(rows.length<5000){const r=await api().list(name,{limit:50,offset:rows.length});const page=r.records??r.items??r;if(!Array.isArray(page))throw Error();rows.push(...page);if(page.length<50||rows.length>=r.total)break}return rows}
 function Admin(){
 const [mode,setMode]=useState('locked'),[rows,setRows]=useState<any[][]>([[],[]]),[tab,T]=useState(0),[q,Q]=useState(''),[filter,F]=useState(''),[edit,E]=useState<any>(null),[busy,B]=useState(false),[msg,M]=useState(''),[err,A]=useState(''),[delArm,setDelArm]=useState(false)

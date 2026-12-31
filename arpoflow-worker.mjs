@@ -1,40 +1,195 @@
 import handler from '@tanstack/react-start/server-entry';
 
-// Somente o Worker conhece a origem lógica. A ponte confere rota, sessão e permissão.
-function resource(name) {
-  if (typeof name !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(name))
-    throw new TypeError('Invalid ArpoFlow resource');
-  return name;
+// Backend próprio FácilCred (D1). Substitui o runtime ArpoFlow (window.arpoflow / binding ARPOFLOW),
+// que só existia na plataforma ArpoFlow e não no workers.dev direto.
+// Rotas /api/* servidas aqui; todo o resto vai para o TanStack Start.
+const enc = new TextEncoder();
+const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+async function hashPass(pass, salt) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: enc.encode(salt), iterations: 60000, hash: 'SHA-256' }, key, 256);
+  return b64(bits);
 }
-
-function appData(binding) {
-  const call = (path, init) => {
-    if (!binding) return Promise.resolve(new Response(null, { status: 503 }));
-    return binding.fetch('https://app-data.internal' + path, init);
-  };
-  const post = (path, body) => call(path, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  return Object.freeze({
-    session: () => call('/auth/session'),
-    collection: (name, page) => {
-      const query = page ? '?' + new URLSearchParams({ limit: page.limit ?? 50, offset: page.offset ?? 0 }) : '';
-      return call('/collections/' + resource(name) + query);
-    },
-    availability: (name, sku) => post('/connectors/' + resource(name) + '/availability', { sku }),
-    slots: name => call('/reservations/' + resource(name) + '/slots'),
-    submit: (name, body) => post('/forms/' + resource(name) + '/submit', body),
-    book: (name, body) => post('/reservations/' + resource(name) + '/book', body),
-  });
+const json = (obj, status = 200, headers = {}) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...headers } });
+const err = (m, s = 400) => json({ error: m }, s);
+async function ensure(db) {
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS users (email TEXT PRIMARY KEY, pass TEXT NOT NULL, salt TEXT NOT NULL, name TEXT, created_at TEXT NOT NULL)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, email TEXT NOT NULL, expires_at INTEGER NOT NULL)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS records (collection TEXT NOT NULL, id TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, data TEXT NOT NULL, owner_email TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (collection, id))`),
+  ]);
+}
+function cookieToken(req) {
+  const c = req.headers.get('cookie') || '';
+  const m = c.match(/fc_session=([^;]+)/);
+  return m ? decodeURIComponent(m[1]) : null;
+}
+async function currentUser(req, env) {
+  const t = cookieToken(req);
+  if (!t || !env.DB) return null;
+  const s = await env.DB.prepare(`SELECT email FROM sessions WHERE token=? AND expires_at>?`).bind(t, Date.now()).first();
+  if (!s) return null;
+  const u = await env.DB.prepare(`SELECT email, name FROM users WHERE email=?`).bind(s.email).first();
+  return u ? { id: u.email, email: u.email, name: u.name || u.email.split('@')[0] } : null;
+}
+const sessionCookie = (t) => `fc_session=${encodeURIComponent(t)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}`;
+async function newSession(env, email) {
+  const t = crypto.randomUUID() + crypto.randomUUID();
+  await env.DB.prepare(`INSERT INTO sessions (token,email,expires_at) VALUES (?,?,?)`).bind(t, email, Date.now() + 30 * 864e5).run();
+  return t;
+}
+const isAdmin = (env, user) => !!user && !!env.ADMIN_EMAIL && user.email.toLowerCase() === String(env.ADMIN_EMAIL).toLowerCase();
+const row2rec = (r) => ({ id: r.id, revision: r.revision, data: JSON.parse(r.data), createdAt: r.created_at, updatedAt: r.updated_at });
+async function canRead(env, user, col) {
+  if (col === 'imoveis') return true; // catálogo público
+  if (isAdmin(env, user)) return true;
+  if (col === 'propostas' || col === 'visitas') return !!user;
+  return false;
+}
+async function canWrite(env, user, col) {
+  if (isAdmin(env, user)) return true;
+  if (col === 'propostas' && user) return true;
+  return false;
+}
+async function api(req, env, url) {
+  if (!env.DB) return err('Base de dados não configurada (binding DB em falta).', 503);
+  await ensure(env.DB);
+  const p = url.pathname;
+  const method = req.method;
+  // CORS para o feed público lido pelo marketplace
+  if (method === 'OPTIONS' && p.startsWith('/api/public/'))
+    return new Response(null, { headers: { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET,OPTIONS', 'access-control-allow-headers': 'content-type' } });
+  if (p === '/api/health') return json({ ok: true, db: true });
+  const user = await currentUser(req, env);
+  const body = method === 'POST' || method === 'PUT' ? await req.json().catch(() => ({})) : {};
+  // ---- Auth própria: e-mail + palavra-passe ----
+  if (p === '/api/auth/register') {
+    const email = String(body.email || '').trim().toLowerCase(), pass = String(body.password || '');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return err('E-mail inválido.');
+    if (pass.length < 6) return err('A palavra-passe precisa de pelo menos 6 caracteres.');
+    const ex = await env.DB.prepare(`SELECT email FROM users WHERE email=?`).bind(email).first();
+    if (ex) return err('Já existe uma conta com este e-mail. Faça login.', 409);
+    const salt = crypto.randomUUID();
+    await env.DB.prepare(`INSERT INTO users (email,pass,salt,name,created_at) VALUES (?,?,?,?,?)`)
+      .bind(email, await hashPass(pass, salt), salt, String(body.name || email.split('@')[0]), new Date().toISOString()).run();
+    const t = await newSession(env, email);
+    return json({ visitor: { id: email, email, name: body.name || email.split('@')[0] } }, 200, { 'set-cookie': sessionCookie(t) });
+  }
+  if (p === '/api/auth/login') {
+    const email = String(body.email || '').trim().toLowerCase(), pass = String(body.password || '');
+    const u = await env.DB.prepare(`SELECT * FROM users WHERE email=?`).bind(email).first();
+    if (!u || (await hashPass(pass, u.salt)) !== u.pass) return err('E-mail ou palavra-passe incorretos.', 401);
+    const t = await newSession(env, email);
+    return json({ visitor: { id: email, email, name: u.name } }, 200, { 'set-cookie': sessionCookie(t) });
+  }
+  if (p === '/api/auth/logout') {
+    const t = cookieToken(req);
+    if (t) await env.DB.prepare(`DELETE FROM sessions WHERE token=?`).bind(t).run();
+    return json({ revoked: true }, 200, { 'set-cookie': 'fc_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0' });
+  }
+  if (p === '/api/auth/session') return json({ visitor: user ? { id: user.id, email: user.email, name: user.name } : null });
+  // ---- Feed público (marketplace lê do Painel) ----
+  if (p === '/api/public/imoveis') {
+    const cors = { 'access-control-allow-origin': '*' };
+    let rows = [];
+    const g = await env.DB.prepare(`SELECT * FROM records WHERE collection='gestao' ORDER BY created_at DESC LIMIT 500`).all();
+    rows = (g.results || []).filter((r) => { const d = JSON.parse(r.data); return d.tipo === 'Imóveis' && d.estado === 'Disponível'; })
+      .map((r) => { const d = JSON.parse(r.data); const parts = String(d.nome || '').split('·').map((s) => s.trim());
+        return { id: r.id, nome: d.nome, tipo: parts[0] || '', modo: /alug|arrend/i.test(d.detalhes || '') ? 'Aluguel' : 'Venda', local: parts[1] || d.anunciante || '', preco: d.valor ?? null, descricao: d.detalhes || '', foto: d.foto || '' }; });
+    if (!rows.length) {
+      const im = await env.DB.prepare(`SELECT * FROM records WHERE collection='imoveis' ORDER BY created_at DESC LIMIT 500`).all();
+      rows = (im.results || []).map((r) => ({ id: r.id, ...JSON.parse(r.data) }));
+    }
+    return json({ items: rows }, 200, cors);
+  }
+  // ---- Formulários públicos (contacto) -> entram como pedidos ----
+  if (p.startsWith('/api/forms/')) {
+    const name = decodeURIComponent(p.split('/')[3] || 'contato');
+    const col = name === 'contato' ? 'pedidos' : name;
+    const id = crypto.randomUUID(), now = new Date().toISOString();
+    const data = { nome: body.nome || '', email: body.email || '', pedido: body.pedido || '', etapa: 'Novo' };
+    await env.DB.prepare(`INSERT INTO records (collection,id,revision,data,owner_email,created_at,updated_at) VALUES (?,?,?,?,?,?,?)`)
+      .bind(col, id, 1, JSON.stringify(data), String(body.email || '').toLowerCase() || null, now, now).run();
+    return json({ submitted: true, id, replayed: false, successMessage: 'Recebido.' });
+  }
+  // ---- Reservas de visitas ----
+  const slotMatch = p.match(/^\/api\/reservations\/([^/]+)\/slots$/);
+  if (slotMatch && method === 'GET') {
+    const slots = [];
+    const now = Date.now();
+    for (let d = 1; d <= 6; d++) for (const h of [9, 10, 11, 14, 15, 16]) {
+      const t = new Date(now + d * 864e5); t.setUTCHours(h, 0, 0, 0);
+      slots.push({ id: String(t.getTime()), name: 'visitas', starts_at: t.toISOString(), startsAt: t.toISOString(), capacity: 1, remaining: 1, bookedByMe: false, status: 'open' });
+    }
+    return json({ slots });
+  }
+  const bookMatch = p.match(/^\/api\/reservations\/([^/]+)\/book$/);
+  if (bookMatch && method === 'POST') {
+    if (!user) return err('Faça login para reservar uma visita.', 401);
+    const id = crypto.randomUUID(), now = new Date().toISOString();
+    const data = { slot_id: String(body.slotId || ''), email: user.email, status: 'confirmed', starts_at: body.slotId && /^\d+$/.test(String(body.slotId)) ? new Date(+body.slotId).toISOString() : '' };
+    await env.DB.prepare(`INSERT INTO records (collection,id,revision,data,owner_email,created_at,updated_at) VALUES (?,?,?,?,?,?,?)`)
+      .bind('visitas', id, 1, JSON.stringify(data), user.email, now, now).run();
+    return json({ booking: { id, slot_id: data.slot_id, status: 'confirmed', created_at: now }, replayed: false });
+  }
+  // ---- Dados genéricos (list/create/update/remove) ----
+  const m = p.match(/^\/api\/data\/([a-z0-9_]+)(?:\/([^/]+))?$/i);
+  if (m) {
+    const col = m[1], id = m[2] ? decodeURIComponent(m[2]) : null;
+    const limit = Math.min(500, Math.max(1, parseInt(url.searchParams.get('limit') || '50')));
+    const offset = Math.max(0, parseInt(url.searchParams.get('offset') || '0'));
+    if (method === 'GET' && !id) {
+      if (!(await canRead(env, user, col))) return err('Sem permissão para ler esta coleção.', 403);
+      let q = `SELECT * FROM records WHERE collection=?`;
+      const binds = [col];
+      if (col === 'propostas' && !isAdmin(env, user)) { q += ` AND owner_email=?`; binds.push(user.email); }
+      if (col === 'visitas' && !isAdmin(env, user)) { q += ` AND owner_email=?`; binds.push(user.email); }
+      const total = await env.DB.prepare(`SELECT COUNT(*) AS n FROM records WHERE collection=?${col === 'propostas' && !isAdmin(env, user) ? ' AND owner_email=?' : ''}${col === 'visitas' && !isAdmin(env, user) ? ' AND owner_email=?' : ''}`).bind(...binds).first();
+      const rows = await env.DB.prepare(q + ` ORDER BY created_at DESC LIMIT ? OFFSET ?`).bind(...binds, limit, offset).all();
+      return json({ records: (rows.results || []).map(row2rec), total: total?.n ?? 0 });
+    }
+    if (method === 'POST' && !id) {
+      if (!(await canWrite(env, user, col))) return err('Sem permissão para criar nesta coleção.', 403);
+      const rid = crypto.randomUUID(), now = new Date().toISOString();
+      const data = body.data || {};
+      await env.DB.prepare(`INSERT INTO records (collection,id,revision,data,owner_email,created_at,updated_at) VALUES (?,?,?,?,?,?,?)`)
+        .bind(col, rid, 1, JSON.stringify(data), user.email, now, now).run();
+      return json({ record: { id: rid, revision: 1, data, createdAt: now, updatedAt: now } }, 201);
+    }
+    if (method === 'PUT' && id) {
+      if (!(await canWrite(env, user, col))) return err('Sem permissão para editar esta coleção.', 403);
+      const cur = await env.DB.prepare(`SELECT * FROM records WHERE collection=? AND id=?`).bind(col, id).first();
+      if (!cur) return err('Registo não encontrado.', 404);
+      if (col === 'propostas' && !isAdmin(env, user) && cur.owner_email !== user.email) return err('Sem permissão.', 403);
+      const exp = body.expectedRevision;
+      if (exp != null && Number(exp) !== cur.revision) return err('Registo alterado por outro utilizador. Atualize e tente de novo.', 409);
+      const now = new Date().toISOString(), data = body.data || JSON.parse(cur.data);
+      await env.DB.prepare(`UPDATE records SET data=?, revision=revision+1, updated_at=? WHERE collection=? AND id=?`)
+        .bind(JSON.stringify(data), now, col, id).run();
+      return json({ record: { id, revision: cur.revision + 1, data, createdAt: cur.created_at, updatedAt: now } });
+    }
+    if (method === 'DELETE' && id) {
+      if (!(await canWrite(env, user, col))) return err('Sem permissão para apagar nesta coleção.', 403);
+      const cur = await env.DB.prepare(`SELECT * FROM records WHERE collection=? AND id=?`).bind(col, id).first();
+      if (!cur) return err('Registo não encontrado.', 404);
+      if (col === 'propostas' && !isAdmin(env, user) && cur.owner_email !== user.email) return err('Sem permissão.', 403);
+      const exp = url.searchParams.get('revision');
+      if (exp != null && Number(exp) !== cur.revision) return err('Registo alterado. Atualize e tente de novo.', 409);
+      await env.DB.prepare(`DELETE FROM records WHERE collection=? AND id=?`).bind(col, id).run();
+      return json({ id, deleted: true });
+    }
+  }
+  return err('Rota não encontrada.', 404);
 }
 
 export default {
-  fetch(request, env, ctx) {
-    // Dynamic Workers fornece capacidades por chamada. Um ZIP local também pode
-    // receber um Service Binding ARPOFLOW configurado pelo proprietário.
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    if (url.pathname.startsWith('/api/')) {
+      try { return await api(request, env, url); }
+      catch (e) { console.error('[fc-api]', e); return err('Erro no servidor. Tente novamente.', 500); }
+    }
     const arpoflow = ctx?.props?.arpoflow ?? env?.ARPOFLOW;
-    return handler.fetch(request, { context: { arpoflow, appData: appData(arpoflow) } });
+    return handler.fetch(request, { context: { arpoflow, appData: null } });
   },
 };

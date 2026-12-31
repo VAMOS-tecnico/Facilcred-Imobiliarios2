@@ -4,5 +4,9 @@ export default {
     entrypoint: './arpoflow-worker.mjs',
     compatibilityDate: '2026-12-17',
     compatibilityFlags: ['nodejs_compat'],
+    env: {
+      DB: { type: 'd1', name: 'facilcred-marketplace-dados', id: '6b84a751-eece-4ee6-b86e-6b44e6c46885' },
+      ADMIN_EMAIL: { type: 'text', value: 'contacto.negobotmoz@gmail.com' },
+    },
   },
 };
