@@ -14,9 +14,9 @@ const json = (obj, status = 200, headers = {}) => new Response(JSON.stringify(ob
 const err = (m, s = 400) => json({ error: m }, s);
 async function ensure(db) {
   await db.batch([
-    db.prepare(`CREATE TABLE IF NOT EXISTS users (email TEXT PRIMARY KEY, pass TEXT NOT NULL, salt TEXT NOT NULL, name TEXT, created_at TEXT NOT NULL)`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, email TEXT NOT NULL, expires_at INTEGER NOT NULL)`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS records (collection TEXT NOT NULL, id TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, data TEXT NOT NULL, owner_email TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (collection, id))`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS fc_users (email TEXT PRIMARY KEY, pass TEXT NOT NULL, salt TEXT NOT NULL, name TEXT, created_at TEXT NOT NULL)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS fc_sessions (token TEXT PRIMARY KEY, email TEXT NOT NULL, expires_at INTEGER NOT NULL)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS fc_records (collection TEXT NOT NULL, id TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, data TEXT NOT NULL, owner_email TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (collection, id))`),
   ]);
 }
 function cookieToken(req) {
@@ -27,15 +27,15 @@ function cookieToken(req) {
 async function currentUser(req, env) {
   const t = cookieToken(req);
   if (!t || !env.DB) return null;
-  const s = await env.DB.prepare(`SELECT email FROM sessions WHERE token=? AND expires_at>?`).bind(t, Date.now()).first();
+  const s = await env.DB.prepare(`SELECT email FROM fc_sessions WHERE token=? AND expires_at>?`).bind(t, Date.now()).first();
   if (!s) return null;
-  const u = await env.DB.prepare(`SELECT email, name FROM users WHERE email=?`).bind(s.email).first();
+  const u = await env.DB.prepare(`SELECT email, name FROM fc_users WHERE email=?`).bind(s.email).first();
   return u ? { id: u.email, email: u.email, name: u.name || u.email.split('@')[0] } : null;
 }
 const sessionCookie = (t) => `fc_session=${encodeURIComponent(t)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}`;
 async function newSession(env, email) {
   const t = crypto.randomUUID() + crypto.randomUUID();
-  await env.DB.prepare(`INSERT INTO sessions (token,email,expires_at) VALUES (?,?,?)`).bind(t, email, Date.now() + 30 * 864e5).run();
+  await env.DB.prepare(`INSERT INTO fc_sessions (token,email,expires_at) VALUES (?,?,?)`).bind(t, email, Date.now() + 30 * 864e5).run();
   return t;
 }
 const isAdmin = (env, user) => !!user && !!env.ADMIN_EMAIL && user.email.toLowerCase() === String(env.ADMIN_EMAIL).toLowerCase();
@@ -67,24 +67,24 @@ async function api(req, env, url) {
     const email = String(body.email || '').trim().toLowerCase(), pass = String(body.password || '');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return err('E-mail inválido.');
     if (pass.length < 6) return err('A palavra-passe precisa de pelo menos 6 caracteres.');
-    const ex = await env.DB.prepare(`SELECT email FROM users WHERE email=?`).bind(email).first();
+    const ex = await env.DB.prepare(`SELECT email FROM fc_users WHERE email=?`).bind(email).first();
     if (ex) return err('Já existe uma conta com este e-mail. Faça login.', 409);
     const salt = crypto.randomUUID();
-    await env.DB.prepare(`INSERT INTO users (email,pass,salt,name,created_at) VALUES (?,?,?,?,?)`)
+    await env.DB.prepare(`INSERT INTO fc_users (email,pass,salt,name,created_at) VALUES (?,?,?,?,?)`)
       .bind(email, await hashPass(pass, salt), salt, String(body.name || email.split('@')[0]), new Date().toISOString()).run();
     const t = await newSession(env, email);
     return json({ visitor: { id: email, email, name: body.name || email.split('@')[0] } }, 200, { 'set-cookie': sessionCookie(t) });
   }
   if (p === '/api/auth/login') {
     const email = String(body.email || '').trim().toLowerCase(), pass = String(body.password || '');
-    const u = await env.DB.prepare(`SELECT * FROM users WHERE email=?`).bind(email).first();
+    const u = await env.DB.prepare(`SELECT * FROM fc_users WHERE email=?`).bind(email).first();
     if (!u || (await hashPass(pass, u.salt)) !== u.pass) return err('E-mail ou palavra-passe incorretos.', 401);
     const t = await newSession(env, email);
     return json({ visitor: { id: email, email, name: u.name } }, 200, { 'set-cookie': sessionCookie(t) });
   }
   if (p === '/api/auth/logout') {
     const t = cookieToken(req);
-    if (t) await env.DB.prepare(`DELETE FROM sessions WHERE token=?`).bind(t).run();
+    if (t) await env.DB.prepare(`DELETE FROM fc_sessions WHERE token=?`).bind(t).run();
     return json({ revoked: true }, 200, { 'set-cookie': 'fc_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0' });
   }
   if (p === '/api/auth/session') return json({ visitor: user ? { id: user.id, email: user.email, name: user.name } : null });
@@ -92,12 +92,12 @@ async function api(req, env, url) {
   if (p === '/api/public/imoveis') {
     const cors = { 'access-control-allow-origin': '*' };
     let rows = [];
-    const g = await env.DB.prepare(`SELECT * FROM records WHERE collection='gestao' ORDER BY created_at DESC LIMIT 500`).all();
-    rows = (g.results || []).filter((r) => { const d = JSON.parse(r.data); return d.tipo === 'Imóveis' && d.estado === 'Disponível'; })
-      .map((r) => { const d = JSON.parse(r.data); const parts = String(d.nome || '').split('·').map((s) => s.trim());
+    const g = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection='gestao' ORDER BY created_at DESC LIMIT 500`).all();
+    rows = (g.results || []).filter((r) => { let d={}; try{d=JSON.parse(r.data)}catch{return false} return d.tipo === 'Imóveis' && d.estado === 'Disponível'; })
+      .map((r) => { let d={}; try{d=JSON.parse(r.data)}catch{} const parts = String(d.nome || '').split('·').map((s) => s.trim());
         return { id: r.id, nome: d.nome, tipo: parts[0] || '', modo: /alug|arrend/i.test(d.detalhes || '') ? 'Aluguel' : 'Venda', local: parts[1] || d.anunciante || '', preco: d.valor ?? null, descricao: d.detalhes || '', foto: d.foto || '' }; });
     if (!rows.length) {
-      const im = await env.DB.prepare(`SELECT * FROM records WHERE collection='imoveis' ORDER BY created_at DESC LIMIT 500`).all();
+      const im = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection='imoveis' ORDER BY created_at DESC LIMIT 500`).all();
       rows = (im.results || []).map((r) => ({ id: r.id, ...JSON.parse(r.data) }));
     }
     return json({ items: rows }, 200, cors);
@@ -108,7 +108,7 @@ async function api(req, env, url) {
     const col = name === 'contato' ? 'pedidos' : name;
     const id = crypto.randomUUID(), now = new Date().toISOString();
     const data = { nome: body.nome || '', email: body.email || '', pedido: body.pedido || '', etapa: 'Novo' };
-    await env.DB.prepare(`INSERT INTO records (collection,id,revision,data,owner_email,created_at,updated_at) VALUES (?,?,?,?,?,?,?)`)
+    await env.DB.prepare(`INSERT INTO fc_records (collection,id,revision,data,owner_email,created_at,updated_at) VALUES (?,?,?,?,?,?,?)`)
       .bind(col, id, 1, JSON.stringify(data), String(body.email || '').toLowerCase() || null, now, now).run();
     return json({ submitted: true, id, replayed: false, successMessage: 'Recebido.' });
   }
@@ -128,7 +128,7 @@ async function api(req, env, url) {
     if (!user) return err('Faça login para reservar uma visita.', 401);
     const id = crypto.randomUUID(), now = new Date().toISOString();
     const data = { slot_id: String(body.slotId || ''), email: user.email, status: 'confirmed', starts_at: body.slotId && /^\d+$/.test(String(body.slotId)) ? new Date(+body.slotId).toISOString() : '' };
-    await env.DB.prepare(`INSERT INTO records (collection,id,revision,data,owner_email,created_at,updated_at) VALUES (?,?,?,?,?,?,?)`)
+    await env.DB.prepare(`INSERT INTO fc_records (collection,id,revision,data,owner_email,created_at,updated_at) VALUES (?,?,?,?,?,?,?)`)
       .bind('visitas', id, 1, JSON.stringify(data), user.email, now, now).run();
     return json({ booking: { id, slot_id: data.slot_id, status: 'confirmed', created_at: now }, replayed: false });
   }
@@ -140,11 +140,11 @@ async function api(req, env, url) {
     const offset = Math.max(0, parseInt(url.searchParams.get('offset') || '0'));
     if (method === 'GET' && !id) {
       if (!(await canRead(env, user, col))) return err('Sem permissão para ler esta coleção.', 403);
-      let q = `SELECT * FROM records WHERE collection=?`;
+      let q = `SELECT * FROM fc_records WHERE collection=?`;
       const binds = [col];
       if (col === 'propostas' && !isAdmin(env, user)) { q += ` AND owner_email=?`; binds.push(user.email); }
       if (col === 'visitas' && !isAdmin(env, user)) { q += ` AND owner_email=?`; binds.push(user.email); }
-      const total = await env.DB.prepare(`SELECT COUNT(*) AS n FROM records WHERE collection=?${col === 'propostas' && !isAdmin(env, user) ? ' AND owner_email=?' : ''}${col === 'visitas' && !isAdmin(env, user) ? ' AND owner_email=?' : ''}`).bind(...binds).first();
+      const total = await env.DB.prepare(`SELECT COUNT(*) AS n FROM fc_records WHERE collection=?${col === 'propostas' && !isAdmin(env, user) ? ' AND owner_email=?' : ''}${col === 'visitas' && !isAdmin(env, user) ? ' AND owner_email=?' : ''}`).bind(...binds).first();
       const rows = await env.DB.prepare(q + ` ORDER BY created_at DESC LIMIT ? OFFSET ?`).bind(...binds, limit, offset).all();
       return json({ records: (rows.results || []).map(row2rec), total: total?.n ?? 0 });
     }
@@ -152,30 +152,30 @@ async function api(req, env, url) {
       if (!(await canWrite(env, user, col))) return err('Sem permissão para criar nesta coleção.', 403);
       const rid = crypto.randomUUID(), now = new Date().toISOString();
       const data = body.data || {};
-      await env.DB.prepare(`INSERT INTO records (collection,id,revision,data,owner_email,created_at,updated_at) VALUES (?,?,?,?,?,?,?)`)
+      await env.DB.prepare(`INSERT INTO fc_records (collection,id,revision,data,owner_email,created_at,updated_at) VALUES (?,?,?,?,?,?,?)`)
         .bind(col, rid, 1, JSON.stringify(data), user.email, now, now).run();
       return json({ record: { id: rid, revision: 1, data, createdAt: now, updatedAt: now } }, 201);
     }
     if (method === 'PUT' && id) {
       if (!(await canWrite(env, user, col))) return err('Sem permissão para editar esta coleção.', 403);
-      const cur = await env.DB.prepare(`SELECT * FROM records WHERE collection=? AND id=?`).bind(col, id).first();
+      const cur = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection=? AND id=?`).bind(col, id).first();
       if (!cur) return err('Registo não encontrado.', 404);
       if (col === 'propostas' && !isAdmin(env, user) && cur.owner_email !== user.email) return err('Sem permissão.', 403);
       const exp = body.expectedRevision;
       if (exp != null && Number(exp) !== cur.revision) return err('Registo alterado por outro utilizador. Atualize e tente de novo.', 409);
       const now = new Date().toISOString(), data = body.data || JSON.parse(cur.data);
-      await env.DB.prepare(`UPDATE records SET data=?, revision=revision+1, updated_at=? WHERE collection=? AND id=?`)
+      await env.DB.prepare(`UPDATE fc_records SET data=?, revision=revision+1, updated_at=? WHERE collection=? AND id=?`)
         .bind(JSON.stringify(data), now, col, id).run();
       return json({ record: { id, revision: cur.revision + 1, data, createdAt: cur.created_at, updatedAt: now } });
     }
     if (method === 'DELETE' && id) {
       if (!(await canWrite(env, user, col))) return err('Sem permissão para apagar nesta coleção.', 403);
-      const cur = await env.DB.prepare(`SELECT * FROM records WHERE collection=? AND id=?`).bind(col, id).first();
+      const cur = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection=? AND id=?`).bind(col, id).first();
       if (!cur) return err('Registo não encontrado.', 404);
       if (col === 'propostas' && !isAdmin(env, user) && cur.owner_email !== user.email) return err('Sem permissão.', 403);
       const exp = url.searchParams.get('revision');
       if (exp != null && Number(exp) !== cur.revision) return err('Registo alterado. Atualize e tente de novo.', 409);
-      await env.DB.prepare(`DELETE FROM records WHERE collection=? AND id=?`).bind(col, id).run();
+      await env.DB.prepare(`DELETE FROM fc_records WHERE collection=? AND id=?`).bind(col, id).run();
       return json({ id, deleted: true });
     }
   }
