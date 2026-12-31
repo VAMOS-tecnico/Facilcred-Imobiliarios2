@@ -152,6 +152,5 @@ export function Servicos(){
   </>:<p>Combine preço e disponibilidade directamente com o anunciante.</p>}
   {(item.categoria!=='Vagas'||message.trim())&&/^\d{9}$/.test(tel9(item.telefone))&&<a className="orange" href={`https://wa.me/${tel}?text=${whatsapp}`} target="_blank" rel="noopener noreferrer"><MessageCircle/>Continuar no WhatsApp</a>}
  </>}
- </>}
  </dialog>
 </>}
