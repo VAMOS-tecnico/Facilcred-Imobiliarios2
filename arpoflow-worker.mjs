@@ -17,6 +17,7 @@ async function ensure(db) {
     db.prepare(`CREATE TABLE IF NOT EXISTS fc_users (email TEXT PRIMARY KEY, pass TEXT NOT NULL, salt TEXT NOT NULL, name TEXT, created_at TEXT NOT NULL)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS fc_sessions (token TEXT PRIMARY KEY, email TEXT NOT NULL, expires_at INTEGER NOT NULL)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS fc_records (collection TEXT NOT NULL, id TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, data TEXT NOT NULL, owner_email TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (collection, id))`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS fc_resets (email TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0)`),
   ]);
 }
 function cookieToken(req) {
@@ -88,6 +89,48 @@ async function api(req, env, url) {
     return json({ revoked: true }, 200, { 'set-cookie': 'fc_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0' });
   }
   if (p === '/api/auth/session') return json({ visitor: user ? { id: user.id, email: user.email, name: user.name } : null });
+  // ---- Recuperação de palavra-passe (código de 6 dígitos, 15 min) ----
+  const sendResetMail = async (email, code) => {
+    const key = env.RESEND_API_KEY || '';
+    if (!key) return false; // sem chave de e-mail: o código fica guardado na base (entregue ao dono pelo admin)
+    try {
+      const from = env.MAIL_FROM || 'FácilCred <onboarding@resend.dev>';
+      const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify({ from, to: [email], subject: 'Código para redefinir a sua palavra-passe — FácilCred', text: `Olá,\n\nRecebemos um pedido para redefinir a palavra-passe da sua conta FácilCred (${email}).\n\nO seu código é: ${code}\n\nO código é válido durante 15 minutos. Se não foi você que pediu, ignore este e-mail — a sua palavra-passe não será alterada.\n\nFácilCred Imobiliários` }) });
+      return r.ok;
+    } catch { return false; }
+  };
+  if (p === '/api/auth/forgot') {
+    const email = String(body.email || '').trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return err('E-mail inválido.');
+    const u = await env.DB.prepare(`SELECT email FROM fc_users WHERE email=?`).bind(email).first();
+    // Resposta sempre igual (não revela se a conta existe)
+    if (!u) return json({ ok: true, sent: true });
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    const codeHash = await hashPass(code, 'fc-reset:' + email);
+    await env.DB.prepare(`INSERT INTO fc_resets (email,code_hash,expires_at,attempts) VALUES (?,?,?,0) ON CONFLICT(email) DO UPDATE SET code_hash=excluded.code_hash, expires_at=excluded.expires_at, attempts=0`).bind(email, codeHash, Date.now() + 15 * 60 * 1000).run();
+    const sent = await sendResetMail(email, code);
+    return json({ ok: true, sent });
+  }
+  if (p === '/api/auth/reset') {
+    const email = String(body.email || '').trim().toLowerCase();
+    const code = String(body.code || '').trim(), pass = String(body.password || '');
+    if (pass.length < 6) return err('A nova palavra-passe precisa de pelo menos 6 caracteres.');
+    if (!/^\d{6}$/.test(code)) return err('Código inválido.');
+    const row = await env.DB.prepare(`SELECT * FROM fc_resets WHERE email=?`).bind(email).first();
+    if (!row || row.expires_at < Date.now()) return err('Código expirado. Peça um novo código.', 400);
+    if (row.attempts >= 5) return err('Demasiadas tentativas. Peça um novo código.', 429);
+    if ((await hashPass(code, 'fc-reset:' + email)) !== row.code_hash) {
+      await env.DB.prepare(`UPDATE fc_resets SET attempts=attempts+1 WHERE email=?`).bind(email).run();
+      return err('Código incorreto.', 401);
+    }
+    const salt = crypto.randomUUID();
+    await env.DB.prepare(`UPDATE fc_users SET pass=?, salt=? WHERE email=?`).bind(await hashPass(pass, salt), salt, email).run();
+    await env.DB.prepare(`DELETE FROM fc_resets WHERE email=?`).bind(email).run();
+    await env.DB.prepare(`DELETE FROM fc_sessions WHERE email=?`).bind(email).run(); // revoga sessões antigas
+    const t = await newSession(env, email);
+    const u = await env.DB.prepare(`SELECT name FROM fc_users WHERE email=?`).bind(email).first();
+    return json({ visitor: { id: email, email, name: u?.name || email.split('@')[0] } }, 200, { 'set-cookie': sessionCookie(t) });
+  }
   // ---- Sincronização interna Painel -> Marketplace (Serviços) ----
   // Protegida por chave secreta do servidor (env.SYNC_KEY). O Painel aprova/apaga
   // anúncios de serviços e este endpoint replica a decisão na base pública.

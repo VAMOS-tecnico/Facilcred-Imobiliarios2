@@ -13,6 +13,8 @@ export const fc = {
     login: (email: string, password: string) => post('/api/auth/login', { email, password }),
     register: (email: string, password: string, name?: string) => post('/api/auth/register', { email, password, name }),
     logout: () => post('/api/auth/logout', {}),
+    forgot: (email: string) => post('/api/auth/forgot', { email }),
+    reset: (email: string, code: string, password: string) => post('/api/auth/reset', { email, code, password }),
   },
   data: {
     list: (name: string, o: any = {}) => req(`/api/data/${encodeURIComponent(name)}?limit=${o.limit ?? 50}&offset=${o.offset ?? 0}`),
