@@ -70,3 +70,20 @@ dialog label:has(>input[type=checkbox]){display:flex;align-items:flex-start;gap:
 @media(max-width:1120px){.finder{padding:18px 12px}.finder label{padding:0 12px;gap:7px}.finder select,.finder input{font-size:14px}.tiles button{padding:14px;font-size:16px}}
 @media(max-width:960px){.finder{grid-template-columns:1fr 1fr;gap:20px 0;margin-top:-38px}.finder label:nth-child(3){border:0}.finder button{grid-column:1/-1;height:48px}.tiles,.cards{grid-template-columns:repeat(2,1fr)}.svc-hero .intro{padding:52px 0 90px}.svc-hero p{width:55%}}
 @media(max-width:640px){.tiles{gap:10px}.tiles button{aspect-ratio:1.05;padding:11px;font-size:15px}.cards{grid-template-columns:1fr}#services,#results{padding-top:36px}.finder{padding:18px 10px 10px;gap:16px 0}.finder label{padding:0 8px;font-size:13px}}
+
+/* ===== Divisão por áreas: Serviços / Pedreiros / Viaturas / Vagas ===== */
+.secview{display:grid;grid-template-columns:1.05fr 1fr;gap:30px;align-items:center;margin-top:34px}
+.secview img{width:100%;height:330px;object-fit:cover;border-radius:16px;display:block}
+.secview h2{font-size:clamp(30px,3.4vw,46px);margin:8px 0 12px}
+.secview p{color:#52616f;margin:0 0 12px;font-size:16px;line-height:1.5}
+.eyebrow2{color:#af450f;font-weight:bold;text-transform:uppercase;letter-spacing:2px;font-size:12px}
+#areas{padding-top:48px}
+.area-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.area-card{display:block;width:100%;text-align:left;background:#fff;border:1px solid #dde2e7;border-radius:15px;overflow:hidden;padding:0;min-height:0}
+.area-card:hover{border-color:#ff7737}
+.area-card img{width:100%;height:190px;object-fit:cover;display:block;border-radius:0}
+.area-card span{display:block;padding:16px 18px 18px}
+.area-card b{display:block;font-size:20px;margin-bottom:6px}
+.area-card small{display:block;color:#52616f;font-size:14px;line-height:1.45}
+.area-card em{display:block;font-style:normal;color:#af450f;font-weight:bold;margin-top:10px;font-size:14px}
+@media(max-width:820px){.secview{grid-template-columns:1fr}.secview img{height:230px}.area-cards{grid-template-columns:1fr}.area-card img{height:170px}}
