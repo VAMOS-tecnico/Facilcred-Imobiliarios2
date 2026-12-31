@@ -131,6 +131,18 @@ async function api(req, env, url) {
     const u = await env.DB.prepare(`SELECT name FROM fc_users WHERE email=?`).bind(email).first();
     return json({ visitor: { id: email, email, name: u?.name || email.split('@')[0] } }, 200, { 'set-cookie': sessionCookie(t) });
   }
+  // ---- Recuperação assistida pelo proprietário (só admin; código visto uma vez) ----
+  if (p === '/api/internal/admin/assist-reset' && method === 'POST') {
+    if (!isAdmin(env, user)) return err('Não autorizado.', 401);
+    const email = String(body.email || '').trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return err('E-mail inválido.');
+    const u = await env.DB.prepare(`SELECT email FROM fc_users WHERE email=?`).bind(email).first();
+    if (!u) return err('Não existe conta com este e-mail.', 404);
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    const codeHash = await hashPass(code, 'fc-reset:' + email);
+    await env.DB.prepare(`INSERT INTO fc_resets (email,code_hash,expires_at,attempts) VALUES (?,?,?,0) ON CONFLICT(email) DO UPDATE SET code_hash=excluded.code_hash, expires_at=excluded.expires_at, attempts=0`).bind(email, codeHash, Date.now() + 15 * 60 * 1000).run();
+    return json({ ok: true, email, code, expiresInMinutes: 15 });
+  }
   // ---- Sincronização interna Painel -> Marketplace (Serviços) ----
   // Protegida por chave secreta do servidor (env.SYNC_KEY). O Painel aprova/apaga
   // anúncios de serviços e este endpoint replica a decisão na base pública.
@@ -146,10 +158,13 @@ async function api(req, env, url) {
     }
     if (body.action !== 'create' && body.action !== 'update') return err('Ação inválida.');
     const data = body.data || {};
-    const cur = await env.DB.prepare(`SELECT revision FROM fc_records WHERE collection='anuncios' AND id=?`).bind(id).first();
+    const cur = await env.DB.prepare(`SELECT revision, data FROM fc_records WHERE collection='anuncios' AND id=?`).bind(id).first();
     if (cur) {
+      // Merge seguro: um update parcial (ex.: só {estado}) nunca apaga título/foto/categoria.
+      let merged = data;
+      try { const prev = JSON.parse(cur.data); merged = { ...prev, ...data }; } catch {}
       await env.DB.prepare(`UPDATE fc_records SET data=?, revision=revision+1, updated_at=? WHERE collection='anuncios' AND id=?`)
-        .bind(JSON.stringify(data), now, id).run();
+        .bind(JSON.stringify(merged), now, id).run();
       return json({ ok: true, action: 'update', id, revision: cur.revision + 1 });
     }
     await env.DB.prepare(`INSERT INTO fc_records (collection,id,revision,data,owner_email,created_at,updated_at) VALUES ('anuncios',?,1,?,?,?,?)`)
