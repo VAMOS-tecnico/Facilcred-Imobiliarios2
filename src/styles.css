@@ -112,3 +112,22 @@ header:has(>.svc-bar) .svc-bar{gap:6px 10px;padding:10px 0}
 .svc-bar nav button{min-height:34px;font-size:14px;padding:0}
 .svc-bar .current:after{bottom:-4px}
 }
+
+/* ===== Imagens dos Serviços mais compactas (menos compridas/grandes) ===== */
+.cards article img{height:170px;aspect-ratio:auto;object-position:center 45%}
+.tiles button{aspect-ratio:1.55}
+.secview img{height:230px}
+.area-card img{height:145px}
+.svc-detail-photos img{height:240px;object-position:center 45%}
+.svc-detail-photos .photo-error{height:180px;aspect-ratio:auto}
+@media(max-width:820px){
+.cards article img{height:155px}
+.secview img{height:185px}
+.area-card img{height:135px}
+.svc-detail-photos img{height:190px}
+}
+@media(max-width:640px){
+.cards article img{height:150px}
+.tiles button{aspect-ratio:1.35}
+.svc-detail-photos img{height:170px}
+}
