@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "deploy": "cf deploy --prebuilt"
+    "deploy": "cf deploy --prebuilt --force"
   },
   "dependencies": {
     "@date-fns/tz": "1.5.0",
