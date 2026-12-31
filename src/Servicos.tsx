@@ -128,7 +128,6 @@ export function Servicos(){
  {modal==='detail'&&item&&<><h2>{item.titulo}</h2><p>{[item.cidade,item.provincia].filter(Boolean).join(' · ')}{item.distrito&&item.distrito!==item.cidade?' · '+item.distrito:''}</p>
  {detailPhotos.length?<div className="svc-detail-photos">{detailPhotos.map((p,i)=><Photo key={i} src={p} alt={'Foto '+(i+1)+' de '+item.titulo}/>)}</div>:<Photo src={photos[(item.categoria==='Viaturas'?4:1) as number]} alt={item.titulo}/>}
  <p>{item.descricao}</p>
- <>
   <div className="rowtools">
    {/^\d{9}$/.test(tel9(item.telefone))&&<a href={'tel:+'+tel}><Phone/>+{tel}</a>}
    <a target="_blank" rel="noopener noreferrer" href={'https://wa.me/?text='+encodeURIComponent('Veja este serviço na FácilCred: '+item.titulo+' · '+shareLink)}><Share2/> Partilhar no WhatsApp</a>
