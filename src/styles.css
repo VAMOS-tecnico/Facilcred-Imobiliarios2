@@ -131,3 +131,15 @@ header:has(>.svc-bar) .svc-bar{gap:6px 10px;padding:10px 0}
 .tiles button{aspect-ratio:1.35}
 .svc-detail-photos img{height:170px}
 }
+
+/* ===== Logótipo sempre visível no telemóvel ===== */
+/* A regra antiga @media(max-width:360px) escondia .brand svg; repomos o ícone. */
+@media(max-width:680px){
+.brand svg{display:block!important;width:27px;height:27px;flex:none}
+.svc-bar .brand svg{width:28px;height:28px}
+}
+@media(max-width:360px){
+.brand svg{display:block!important;width:24px;height:24px}
+.svc-bar .brand svg{width:25px;height:25px}
+#add svg{display:block!important;width:15px;height:15px}
+}
