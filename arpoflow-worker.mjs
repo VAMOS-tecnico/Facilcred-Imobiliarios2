@@ -213,6 +213,15 @@ async function api(req, env, url) {
     const data = { nome: body.nome || '', email: body.email || '', pedido: body.pedido || '', etapa: 'Novo', assunto: body.assunto || '', telefone: body.telefone || '', mensagem: body.mensagem || '', imovelId: body.imovelId || '', imovelTitulo: body.imovelTitulo || '' };
     await env.DB.prepare(`INSERT INTO fc_records (collection,id,revision,data,owner_email,created_at,updated_at) VALUES (?,?,?,?,?,?,?)`)
       .bind(col, id, 1, JSON.stringify(data), String(body.email || '').toLowerCase() || null, now, now).run();
+    // Formulário "Tenho interesse" enviado = contacto contado no painel do dono.
+    if (data.imovelId || data.imovelTitulo) {
+      let key = data.imovelId;
+      if (data.imovelTitulo) {
+        const own = await env.DB.prepare(`SELECT id FROM fc_records WHERE collection IN ('propostas','imoveis') AND (data LIKE ? OR id=?) LIMIT 1`).bind('%"titulo":"' + data.imovelTitulo.replace(/"/g, '\\"') + '"%', data.imovelId).first().catch(() => null);
+        key = own ? own.id : (data.imovelId || 'titulo:' + data.imovelTitulo);
+      }
+      if (key) await logEvent(env, 'imoveis', key, 'contact', String(body.email || '').toLowerCase() || null);
+    }
     return json({ submitted: true, id, replayed: false, successMessage: 'Recebido.' });
   }
   // ---- Reservas de visitas ----
