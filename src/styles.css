@@ -155,3 +155,5 @@ header:has(>.svc-bar) .svc-bar{gap:6px 10px;padding:10px 0}
 /* botão Ver imóveis não herda a grelha larga dos planos */
 #plans .plans-close{width:auto!important;display:inline-flex!important;grid-template-columns:none!important;text-align:center!important;border-bottom:1px solid var(--line)!important}
 #plans .plans-head{margin-bottom:14px}
+/* botão Ver imóveis legível no telemóvel */
+#plans .plans-close{min-height:48px!important;height:auto!important;padding:12px 22px!important;border-radius:40px!important;line-height:1.2!important;white-space:nowrap!important}
