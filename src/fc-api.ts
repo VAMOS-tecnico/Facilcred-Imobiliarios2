@@ -23,7 +23,7 @@ export const fc = {
     remove: (name: string, id: string, revision?: number) => req(`/api/data/${encodeURIComponent(name)}/${encodeURIComponent(id)}${revision != null ? `?revision=${revision}` : ''}`, { method: 'DELETE' }),
   },
   events: { track: (collection: string, recordId: string, type: string, titulo?: string) => post('/api/events', { collection, recordId, type, titulo }) },
-  me: { imoveis: () => req('/api/me/imoveis') },
+  me: { imoveis: () => req('/api/me/imoveis'), favoritos: () => req('/api/me/favoritos'), guardarFavoritos: (favoritos: any[]) => req('/api/me/favoritos', { method: 'PUT', body: JSON.stringify({ favoritos }) }) },
   forms: { submit: (name: string, values: any) => post(`/api/forms/${encodeURIComponent(name)}`, values) },
   reservations: {
     slots: (name: string) => req(`/api/reservations/${encodeURIComponent(name)}/slots`),

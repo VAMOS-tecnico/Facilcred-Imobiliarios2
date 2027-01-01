@@ -21,6 +21,7 @@ async function ensure(db) {
     db.prepare(`CREATE TABLE IF NOT EXISTS fc_events (id TEXT PRIMARY KEY, collection TEXT NOT NULL, record_id TEXT NOT NULL, type TEXT NOT NULL, actor_email TEXT, created_at TEXT NOT NULL)`),
     db.prepare(`CREATE INDEX IF NOT EXISTS fc_events_idx ON fc_events (collection, record_id, created_at)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS fc_hits (ip TEXT NOT NULL, kind TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY (ip, kind, ts))`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS fc_favorites (email TEXT NOT NULL, record_id TEXT NOT NULL, titulo TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, PRIMARY KEY (email, record_id))`),
   ]);
 }
 function cookieToken(req) {
@@ -373,6 +374,26 @@ async function api(req, env, url) {
       if (alvo) (alvo.interessados = alvo.interessados || []).push({ nome: d.nome || '', email: d.email || '', telefone: d.telefone || '', mensagem: d.mensagem || '', assunto: d.assunto || 'Interesse', quando: row.created_at });
     }
     return json({ records: out, total: out.length });
+  }
+  // ---- Favoritos sincronizados com a conta do cliente ----
+  if (p === '/api/me/favoritos' && method === 'GET') {
+    if (!user) return err('Entre na sua conta para ver os seus favoritos.', 401);
+    const rows = await env.DB.prepare(`SELECT record_id, titulo, created_at FROM fc_favorites WHERE email=? ORDER BY created_at ASC LIMIT 1000`).bind(user.email).all();
+    return json({ favoritos: (rows.results || []).map((r) => ({ id: r.record_id, titulo: r.titulo || '', criadoEm: r.created_at })) });
+  }
+  if (p === '/api/me/favoritos' && method === 'PUT') {
+    if (!user) return err('Entre na sua conta para guardar favoritos.', 401);
+    const lista = Array.isArray(body.favoritos) ? body.favoritos.slice(0, 1000) : null;
+    if (!lista) return err('Lista de favoritos inválida.');
+    const now = new Date().toISOString();
+    const stmts = [env.DB.prepare(`DELETE FROM fc_favorites WHERE email=?`).bind(user.email)];
+    for (const f of lista) {
+      const id = String(f?.id || '').slice(0, 200);
+      if (!id) continue;
+      stmts.push(env.DB.prepare(`INSERT INTO fc_favorites (email,record_id,titulo,created_at) VALUES (?,?,?,?)`).bind(user.email, id, String(f?.titulo || '').slice(0, 200), now));
+    }
+    await env.DB.batch(stmts);
+    return json({ ok: true, total: lista.length });
   }
   // ---- Dados genéricos (list/create/update/remove) ----
   const m = p.match(/^\/api\/data\/([a-z0-9_]+)(?:\/([^/]+))?$/i);
