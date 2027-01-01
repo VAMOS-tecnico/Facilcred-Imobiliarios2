@@ -20,6 +20,7 @@ async function ensure(db) {
     db.prepare(`CREATE TABLE IF NOT EXISTS fc_resets (email TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS fc_events (id TEXT PRIMARY KEY, collection TEXT NOT NULL, record_id TEXT NOT NULL, type TEXT NOT NULL, actor_email TEXT, created_at TEXT NOT NULL)`),
     db.prepare(`CREATE INDEX IF NOT EXISTS fc_events_idx ON fc_events (collection, record_id, created_at)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS fc_hits (ip TEXT NOT NULL, kind TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY (ip, kind, ts))`),
   ]);
 }
 function cookieToken(req) {
@@ -49,6 +50,29 @@ const eventKey = (recordId, titulo) => titulo ? 'titulo:' + titulo : recordId;
 async function logEvent(env, collection, recordId, type, actor) {
   try { await env.DB.prepare(`INSERT INTO fc_events (id,collection,record_id,type,actor_email,created_at) VALUES (?,?,?,?,?,?)`).bind(crypto.randomUUID(), collection, recordId, type, actor || null, new Date().toISOString()).run(); } catch {}
 }
+// ---- Anti-spam (servidor, sem chaves externas) ----
+// Limite por IP/janela + honeypot + tempo mínimo de preenchimento.
+// O honeypot (campo "empresa_hp") só é preenchido por robôs; o tempo mínimo apanha envios instantâneos.
+function clientIp(req) {
+  const h = req.headers.get('cf-connecting-ip') || req.headers.get('x-forwarded-for') || '';
+  return String(h).split(',')[0].trim().slice(0, 64) || 'desconhecido';
+}
+async function rateLimit(env, req, kind, max, windowMs) {
+  try {
+    const ip = clientIp(req), now = Date.now();
+    await env.DB.prepare(`DELETE FROM fc_hits WHERE ts<?`).bind(now - windowMs).run();
+    const row = await env.DB.prepare(`SELECT COUNT(*) AS n FROM fc_hits WHERE ip=? AND kind=? AND ts>?`).bind(ip, kind, now - windowMs).first();
+    if ((row?.n || 0) >= max) return false;
+    await env.DB.prepare(`INSERT INTO fc_hits (ip,kind,ts) VALUES (?,?,?)`).bind(ip, kind, now).run();
+    return true;
+  } catch { return true; } // se a tabela falhar, não bloqueia o utilizador legítimo
+}
+function isSpam(body) {
+  if (body.empresa_hp) return true; // honeypot preenchido = robô
+  const t = Number(body.tempo_ms || 0);
+  if (t && t < 1500) return true; // enviado em menos de 1,5s = robô
+  return false;
+}
 async function canRead(env, user, col) {
   if (col === 'imoveis' || col === 'anuncios') return true; // catálogo público + serviços públicos
   if (isAdmin(env, user)) return true;
@@ -73,6 +97,8 @@ async function api(req, env, url) {
   const body = method === 'POST' || method === 'PUT' ? await req.json().catch(() => ({})) : {};
   // ---- Auth própria: e-mail + palavra-passe ----
   if (p === '/api/auth/register') {
+    if (isSpam(body)) return err('Pedido recusado.', 400);
+    if (!(await rateLimit(env, req, 'register', 10, 60 * 60 * 1000))) return err('Demasiadas tentativas. Aguarde e tente novamente.', 429);
     const email = String(body.email || '').trim().toLowerCase(), pass = String(body.password || '');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return err('E-mail inválido.');
     if (pass.length < 6) return err('A palavra-passe precisa de pelo menos 6 caracteres.');
@@ -85,6 +111,7 @@ async function api(req, env, url) {
     return json({ visitor: { id: email, email, name: body.name || email.split('@')[0] } }, 200, { 'set-cookie': sessionCookie(t) });
   }
   if (p === '/api/auth/login') {
+    if (!(await rateLimit(env, req, 'login', 30, 10 * 60 * 1000))) return err('Demasiadas tentativas. Aguarde alguns minutos e tente novamente.', 429);
     const email = String(body.email || '').trim().toLowerCase(), pass = String(body.password || '');
     const u = await env.DB.prepare(`SELECT * FROM fc_users WHERE email=?`).bind(email).first();
     if (!u || (await hashPass(pass, u.salt)) !== u.pass) return err('E-mail ou palavra-passe incorretos.', 401);
@@ -118,6 +145,8 @@ async function api(req, env, url) {
     } catch { return false; }
   };
   if (p === '/api/auth/forgot') {
+    if (isSpam(body)) return json({ ok: true, sent: true });
+    if (!(await rateLimit(env, req, 'forgot', 5, 15 * 60 * 1000))) return json({ ok: true, sent: true });
     const email = String(body.email || '').trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return err('E-mail inválido.');
     const u = await env.DB.prepare(`SELECT email FROM fc_users WHERE email=?`).bind(email).first();
@@ -201,6 +230,27 @@ async function api(req, env, url) {
     const rows = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection='anuncios' ORDER BY created_at DESC LIMIT 500`).all();
     return json({ records: (rows.results || []).map(row2rec) });
   }
+  // ---- Fila única do Painel: tudo o que precisa da atenção do proprietário ----
+  // Propostas de imóveis pendentes + anúncios de Serviços pendentes + interessados novos
+  // + candidaturas recentes. Só admin (ou chave interna do servidor do Painel).
+  if (p === '/api/internal/fila' && method === 'GET') {
+    const key = req.headers.get('x-fc-sync-key') || '';
+    if (!((env.SYNC_KEY && key === env.SYNC_KEY) || isAdmin(env, user))) return err('Não autorizado.', 401);
+    const props = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection='propostas' ORDER BY created_at DESC LIMIT 200`).all();
+    const serv = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection='anuncios' AND data LIKE '%"estado":"pendente"%' ORDER BY created_at DESC LIMIT 200`).all();
+    const pedidos = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection='pedidos' ORDER BY created_at DESC LIMIT 200`).all();
+    const cands = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection='candidaturas' ORDER BY created_at DESC LIMIT 50`).all();
+    const recs = (rows) => (rows.results || []).map(row2rec);
+    const propostas = recs(props).filter((r) => !r.data?.estado || r.data.estado === 'Em análise' || r.data.estado === 'Disponível');
+    const interessados = recs(pedidos).filter((r) => r.data?.imovelId || r.data?.imovelTitulo);
+    const hoje = new Date().toISOString().slice(0, 10);
+    const novosHoje = [...propostas, ...recs(serv), ...interessados, ...recs(cands)].filter((r) => String(r.createdAt || '').slice(0, 10) === hoje).length;
+    return json({
+      geradoEm: new Date().toISOString(),
+      contadores: { propostasPendentes: propostas.length, servicosPendentes: recs(serv).length, interessados: interessados.length, candidaturasRecentes: recs(cands).length, novosHoje },
+      propostas, servicosPendentes: recs(serv), interessados, candidaturasRecentes: recs(cands),
+    });
+  }
   // ---- Feed público (marketplace lê do Painel) ----
   if (p === '/api/public/imoveis') {
     const cors = { 'access-control-allow-origin': '*' };
@@ -217,6 +267,7 @@ async function api(req, env, url) {
   }
   // ---- Formulários públicos (contacto) -> entram como pedidos ----
   if (p.startsWith('/api/forms/')) {
+    if (isSpam(body) || !(await rateLimit(env, req, 'form', 20, 60 * 60 * 1000))) return json({ submitted: true, id: crypto.randomUUID(), replayed: false, successMessage: 'Recebido.' });
     const name = decodeURIComponent(p.split('/')[3] || 'contato');
     const col = name === 'contato' ? 'pedidos' : name;
     const id = crypto.randomUUID(), now = new Date().toISOString();
