@@ -43,6 +43,9 @@ async function newSession(env, email) {
 }
 const isAdmin = (env, user) => !!user && !!env.ADMIN_EMAIL && user.email.toLowerCase() === String(env.ADMIN_EMAIL).toLowerCase();
 const row2rec = (r) => ({ id: r.id, revision: r.revision, data: JSON.parse(r.data), createdAt: r.created_at, updatedAt: r.updated_at });
+// Chave estável do imóvel para contadores: prefere o id do registo do cliente (proposta/imovel
+// com o mesmo título); senão usa o título, que é a ligação com os imóveis publicados pelo Painel.
+const eventKey = (recordId, titulo) => titulo ? 'titulo:' + titulo : recordId;
 async function logEvent(env, collection, recordId, type, actor) {
   try { await env.DB.prepare(`INSERT INTO fc_events (id,collection,record_id,type,actor_email,created_at) VALUES (?,?,?,?,?,?)`).bind(crypto.randomUUID(), collection, recordId, type, actor || null, new Date().toISOString()).run(); } catch {}
 }
@@ -236,8 +239,14 @@ async function api(req, env, url) {
   if (p === '/api/events' && method === 'POST') {
     const col = String(body.collection || ''), rid = String(body.recordId || '').slice(0, 200), type = String(body.type || ''), titulo = String(body.titulo || '').trim().slice(0, 200);
     if (!['imoveis', 'anuncios', 'propostas'].includes(col) || !rid || !['view', 'click', 'favorite', 'contact'].includes(type)) return err('Evento inválido.');
-    await logEvent(env, col, rid, type, user?.email || null);
-    if (titulo) await logEvent(env, col, 'titulo:' + titulo, type, user?.email || null);
+    // Um evento = uma linha. Se há título, resolve a chave para o registo do cliente com esse
+    // título (proposta/imovel) quando existir; assim os contadores batem certo no painel do cliente.
+    let key = eventKey(rid, titulo);
+    if (titulo) {
+      const own = await env.DB.prepare(`SELECT id FROM fc_records WHERE collection IN ('propostas','imoveis') AND (data LIKE ? OR id=?) LIMIT 1`).bind('%"titulo":"' + titulo.replace(/"/g, '\\"') + '"%', rid).first().catch(() => null);
+      if (own) key = own.id;
+    }
+    await logEvent(env, col, key, type, user?.email || null);
     return json({ ok: true });
   }
   // ---- Painel do cliente: os MEUS imóveis publicados + desempenho ----
@@ -249,7 +258,9 @@ async function api(req, env, url) {
     const seenTitulo = new Set();
     for (const r of recs) {
       const titulo = r.data?.titulo || r.data?.nome || '';
-      const keys = [r.id, titulo ? 'titulo:' + titulo : ''].filter(Boolean);
+      // Conta a chave do registo (eventos resolvidos para ele) e, por compatibilidade com
+      // eventos antigos, também a chave por título — sem duplicar quando são a mesma.
+      const keys = [...new Set([r.id, titulo ? 'titulo:' + titulo : ''].filter(Boolean))];
       const c = { view: 0, click: 0, favorite: 0, contact: 0 };
       for (const k of keys) {
         const ev = await env.DB.prepare(`SELECT type, COUNT(*) AS n FROM fc_events WHERE record_id=? GROUP BY type`).bind(k).all();
