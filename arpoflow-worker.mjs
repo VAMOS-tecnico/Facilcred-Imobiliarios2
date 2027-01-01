@@ -98,7 +98,8 @@ async function api(req, env, url) {
     return new Response(null, { headers: { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET,OPTIONS', 'access-control-allow-headers': 'content-type' } });
   if (p === '/api/health') return json({ ok: true, db: true });
   const user = await currentUser(req, env);
-  const body = method === 'POST' || method === 'PUT' ? await req.json().catch(() => ({})) : {};
+  const rawBody = method === 'POST' || method === 'PUT' ? await req.text().catch(() => '') : '';
+  let body = {}; try { body = rawBody ? JSON.parse(rawBody) : {}; } catch { body = {}; }
   // ---- Auth própria: e-mail + palavra-passe ----
   if (p === '/api/auth/register') {
     if (isSpam(body)) return err('Pedido recusado.', 400);
@@ -460,7 +461,7 @@ async function api(req, env, url) {
     return json({ id, reference, checkoutUrl, amount, plan: planKey, method }, 201);
   }
   if (p === '/api/payments/webhook' && method === 'POST') {
-    const raw = await req.clone().text();
+    const raw = rawBody;
     if (!(await verifyPaysuiteSignature(req, raw, env.PAYSUITE_WEBHOOK_SECRET || ''))) return err('Assinatura inválida.', 401);
     let evt = {}; try { evt = JSON.parse(raw); } catch { return err('Payload inválido.', 400); }
     const data = evt.data || {};
