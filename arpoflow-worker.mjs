@@ -210,7 +210,7 @@ async function api(req, env, url) {
     const name = decodeURIComponent(p.split('/')[3] || 'contato');
     const col = name === 'contato' ? 'pedidos' : name;
     const id = crypto.randomUUID(), now = new Date().toISOString();
-    const data = { nome: body.nome || '', email: body.email || '', pedido: body.pedido || '', etapa: 'Novo' };
+    const data = { nome: body.nome || '', email: body.email || '', pedido: body.pedido || '', etapa: 'Novo', assunto: body.assunto || '', telefone: body.telefone || '', mensagem: body.mensagem || '', imovelId: body.imovelId || '', imovelTitulo: body.imovelTitulo || '' };
     await env.DB.prepare(`INSERT INTO fc_records (collection,id,revision,data,owner_email,created_at,updated_at) VALUES (?,?,?,?,?,?,?)`)
       .bind(col, id, 1, JSON.stringify(data), String(body.email || '').toLowerCase() || null, now, now).run();
     return json({ submitted: true, id, replayed: false, successMessage: 'Recebido.' });
@@ -269,6 +269,13 @@ async function api(req, env, url) {
       const dup = titulo && seenTitulo.has(titulo);
       if (titulo) seenTitulo.add(titulo);
       out.push({ ...r, stats: c, duplicateOfTitle: dup });
+    }
+    // Interessados: quem preencheu o formulário "Tenho interesse" nos meus imóveis.
+    const intRows = await env.DB.prepare(`SELECT data, created_at FROM fc_records WHERE collection='pedidos' AND data LIKE '%"imovelId":"%' ORDER BY created_at DESC LIMIT 500`).all().catch(() => ({ results: [] }));
+    for (const row of (intRows.results || [])) {
+      let d = {}; try { d = JSON.parse(row.data); } catch { continue; }
+      const alvo = out.find((r) => r.id === d.imovelId) || out.find((r) => (r.data?.titulo || r.data?.nome || '') === d.imovelTitulo);
+      if (alvo) (alvo.interessados = alvo.interessados || []).push({ nome: d.nome || '', email: d.email || '', telefone: d.telefone || '', mensagem: d.mensagem || '', assunto: d.assunto || 'Interesse', quando: row.created_at });
     }
     return json({ records: out, total: out.length });
   }
