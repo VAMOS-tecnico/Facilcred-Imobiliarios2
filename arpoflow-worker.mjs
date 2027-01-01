@@ -98,6 +98,16 @@ async function api(req, env, url) {
   }
   if (p === '/api/auth/session') return json({ visitor: user ? { id: user.id, email: user.email, name: user.name } : null });
   // ---- Recuperação de palavra-passe (código de 6 dígitos, 15 min) ----
+  // Envio genérico de e-mail via Resend (avisos). Nunca lança: devolve true/false.
+  const sendMail = async (to, subject, text) => {
+    const key = env.RESEND_API_KEY || '';
+    if (!key || !to) return false;
+    try {
+      const from = env.MAIL_FROM || 'FácilCred <onboarding@resend.dev>';
+      const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify({ from, to: Array.isArray(to) ? to : [to], subject, text }) });
+      return r.ok;
+    } catch { return false; }
+  };
   const sendResetMail = async (email, code) => {
     const key = env.RESEND_API_KEY || '';
     if (!key) return false; // sem chave de e-mail: o código fica guardado na base (entregue ao dono pelo admin)
@@ -216,11 +226,36 @@ async function api(req, env, url) {
     // Formulário "Tenho interesse" enviado = contacto contado no painel do dono.
     if (data.imovelId || data.imovelTitulo) {
       let key = data.imovelId;
+      let donoEmail = '';
       if (data.imovelTitulo) {
-        const own = await env.DB.prepare(`SELECT id FROM fc_records WHERE collection IN ('propostas','imoveis') AND (data LIKE ? OR id=?) LIMIT 1`).bind('%"titulo":"' + data.imovelTitulo.replace(/"/g, '\\"') + '"%', data.imovelId).first().catch(() => null);
+        const own = await env.DB.prepare(`SELECT id, owner_email FROM fc_records WHERE collection IN ('propostas','imoveis') AND (data LIKE ? OR id=?) LIMIT 1`).bind('%"titulo":"' + data.imovelTitulo.replace(/"/g, '\\"') + '"%', data.imovelId).first().catch(() => null);
         key = own ? own.id : (data.imovelId || 'titulo:' + data.imovelTitulo);
+        donoEmail = String(own?.owner_email || '').toLowerCase();
+      }
+      if (!donoEmail && data.imovelId) {
+        const own2 = await env.DB.prepare(`SELECT owner_email FROM fc_records WHERE collection IN ('propostas','imoveis') AND id=? LIMIT 1`).bind(data.imovelId).first().catch(() => null);
+        donoEmail = String(own2?.owner_email || '').toLowerCase();
       }
       if (key) await logEvent(env, 'imoveis', key, 'contact', String(body.email || '').toLowerCase() || null);
+      // Aviso por e-mail ao dono do imóvel (e cópia para o admin FácilCred). Nunca bloqueia o formulário.
+      const destinos = [...new Set([donoEmail, String(env.ADMIN_EMAIL || '').toLowerCase()].filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)))];
+      const interessadoEmail = String(body.email || '').toLowerCase();
+      const para = destinos.filter((e) => e !== interessadoEmail);
+      if (para.length) {
+        const tituloImovel = data.imovelTitulo || 'um imóvel';
+        const linhas = [
+          `Recebeu um novo interessado no seu imóvel "${tituloImovel}" na FácilCred.`,
+          ``,
+          `Assunto: ${data.assunto || 'Interesse'}`,
+          `Nome: ${data.nome || '—'}`,
+          `E-mail: ${data.email || '—'}`,
+          `Telefone: ${data.telefone ? '+258 ' + data.telefone : '—'}`,
+          `Mensagem: ${data.mensagem || '—'}`,
+          ``,
+          `Pode ver este e outros interessados, visualizações e cliques no seu painel, em Minha conta → Meus imóveis.`,
+        ];
+        await sendMail(para, `Novo interessado: ${tituloImovel} — FácilCred`, linhas.join('\n'));
+      }
     }
     return json({ submitted: true, id, replayed: false, successMessage: 'Recebido.' });
   }
