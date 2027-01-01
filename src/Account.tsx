@@ -30,8 +30,8 @@ return <dialog ref={ref} aria-labelledby="accountTitle" onCancel={e=>{e.preventD
 <p>O seu painel: veja, edite e apague os seus imóveis. A publicação, alteração ou retirada do catálogo depende de revisão pela equipa. Planos pagos apenas em pré-inscrição.</p>
 <button className="primary" disabled={busy} onClick={()=>openEdit({data:{}})}>Adicionar imóvel</button>
 
-<h3 className="my-title">Meus imóveis publicados</h3>
-{!mine.length&&<p className="my-empty">Ainda não tem imóveis publicados. Quando a equipa publicar um anúncio seu, ele aparece aqui com o desempenho.</p>}
+<h3 className="my-title">Meus imóveis — desempenho</h3>
+{!mine.length&&<p className="my-empty">Ainda não tem anúncios. Quando criar ou publicar um imóvel, o desempenho (visualizações, cliques, favoritos e contactos) aparece aqui.</p>}
 {mine.map((x:any)=>{const st=x.stats||{view:0,click:0,favorite:0,contact:0};return <div key={x.id} className="my-card">
 <div className="my-card-top"><div><b>{tituloDe(x)}</b><small>{[x.data?.modo,x.data?.local].filter(Boolean).join(' · ')||'—'} · {money(x.data?.preco)} · {estadoDe(x)||'Publicado'}</small></div>
 <button type="button" aria-label="Ver desempenho" onClick={()=>SetStatsId(statsId===x.id?null:x.id)}><BarChart3/></button></div>

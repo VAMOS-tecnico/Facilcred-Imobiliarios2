@@ -25,9 +25,9 @@ useEffect(()=>{try{save(JSON.parse(localStorage.getItem('facilcred')||'[]'))}cat
 const list=items.filter(x=>view==='fav'?fav.includes(x.id):(!filter.tipo||x.tipo===filter.tipo)&&(!filter.modo||x.modo===filter.modo)&&(!filter.max||x.preco!=null&&x.preco<=+filter.max)&&(!filter.local||clean(x.local||'').includes(clean(filter.local.trim()))))
 .filter(x=>!rooms||x.quartos!=null&&Math.min(x.quartos,4)===Number(rooms))
 function results(v:string,f=initial){H('');set(f);apply(f);show(v);slide(0);setShowPlans(false);document.getElementById('catalog')?.scrollIntoView()}
-function trackEvent(id:string,type:string){try{sdk().events?.track('imoveis',id,type)}catch{}}
-function open(x:Item|null){I('Interesse');P(0);select(x);report('');if(x?.id){trackEvent(x.id,'click');trackEvent(x.id,'view')}dialog.current?.showModal()}
-function toggle(id:string){const next=fav.includes(id)?fav.filter(k=>k!==id):[...fav,id];if(next.includes(id))trackEvent(id,'favorite');save(next);try{localStorage.setItem('facilcred',JSON.stringify(next))}catch{}}
+function trackEvent(id:string,type:string,titulo=''){try{sdk().events?.track('imoveis',id,type,titulo||undefined)}catch{}}
+function open(x:Item|null){I('Interesse');P(0);select(x);report('');if(x?.id){trackEvent(x.id,'click',x.nome);trackEvent(x.id,'view',x.nome)}dialog.current?.showModal()}
+function toggle(id:string){const next=fav.includes(id)?fav.filter(k=>k!==id):[...fav,id];if(next.includes(id))trackEvent(id,'favorite',items.find(x=>x.id===id)?.nome||'');save(next);try{localStorage.setItem('facilcred',JSON.stringify(next))}catch{}}
 const demo=false
 const [plan,choose]=useState(0),[boost,promote]=useState(0),[showPlans,setShowPlans]=useState(false)
 function openPlans(){setShowPlans(true);setTimeout(()=>document.getElementById('plans')?.scrollIntoView({behavior:'smooth',block:'start'}),60)}

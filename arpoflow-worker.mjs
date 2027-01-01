@@ -234,25 +234,30 @@ async function api(req, env, url) {
   }
   // ---- Eventos públicos: visualização / clique / favorito ----
   if (p === '/api/events' && method === 'POST') {
-    const col = String(body.collection || ''), rid = String(body.recordId || ''), type = String(body.type || '');
-    if (!['imoveis', 'anuncios'].includes(col) || !rid || !['view', 'click', 'favorite', 'contact'].includes(type)) return err('Evento inválido.');
-    const rec = await env.DB.prepare(`SELECT id FROM fc_records WHERE collection=? AND id=?`).bind(col, rid).first();
-    if (!rec) return err('Anúncio não encontrado.', 404);
+    const col = String(body.collection || ''), rid = String(body.recordId || '').slice(0, 200), type = String(body.type || ''), titulo = String(body.titulo || '').trim().slice(0, 200);
+    if (!['imoveis', 'anuncios', 'propostas'].includes(col) || !rid || !['view', 'click', 'favorite', 'contact'].includes(type)) return err('Evento inválido.');
     await logEvent(env, col, rid, type, user?.email || null);
+    if (titulo) await logEvent(env, col, 'titulo:' + titulo, type, user?.email || null);
     return json({ ok: true });
   }
   // ---- Painel do cliente: os MEUS imóveis publicados + desempenho ----
   if (p === '/api/me/imoveis' && method === 'GET') {
     if (!user) return err('Entre na sua conta para ver os seus imóveis.', 401);
-    const rows = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection='imoveis' AND owner_email=? ORDER BY created_at DESC LIMIT 500`).bind(user.email).all();
+    const rows = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection IN ('propostas','imoveis') AND owner_email=? ORDER BY created_at DESC LIMIT 500`).bind(user.email).all();
     const recs = (rows.results || []).map(row2rec);
     const out = [];
+    const seenTitulo = new Set();
     for (const r of recs) {
-      const ev = await env.DB.prepare(`SELECT type, COUNT(*) AS n FROM fc_events WHERE collection='imoveis' AND record_id=? GROUP BY type`).bind(r.id).all();
+      const titulo = r.data?.titulo || r.data?.nome || '';
+      const keys = [r.id, titulo ? 'titulo:' + titulo : ''].filter(Boolean);
       const c = { view: 0, click: 0, favorite: 0, contact: 0 };
-      for (const e of (ev.results || [])) if (e.type in c) c[e.type] = Number(e.n) || 0;
-      const favs = await env.DB.prepare(`SELECT COUNT(*) AS n FROM fc_records WHERE collection='propostas' AND owner_email=? AND data LIKE ?`).bind(user.email, '%' + r.id + '%').first();
-      out.push({ ...r, stats: { ...c, favorites: c.favorite + (Number(favs?.n) || 0) } });
+      for (const k of keys) {
+        const ev = await env.DB.prepare(`SELECT type, COUNT(*) AS n FROM fc_events WHERE record_id=? GROUP BY type`).bind(k).all();
+        for (const e of (ev.results || [])) if (e.type in c) c[e.type] += Number(e.n) || 0;
+      }
+      const dup = titulo && seenTitulo.has(titulo);
+      if (titulo) seenTitulo.add(titulo);
+      out.push({ ...r, stats: c, duplicateOfTitle: dup });
     }
     return json({ records: out, total: out.length });
   }

@@ -22,7 +22,7 @@ export const fc = {
     update: (name: string, id: string, data: any, o: any = {}) => req(`/api/data/${encodeURIComponent(name)}/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ data, expectedRevision: o.expectedRevision }) }),
     remove: (name: string, id: string, revision?: number) => req(`/api/data/${encodeURIComponent(name)}/${encodeURIComponent(id)}${revision != null ? `?revision=${revision}` : ''}`, { method: 'DELETE' }),
   },
-  events: { track: (collection: string, recordId: string, type: string) => post('/api/events', { collection, recordId, type }) },
+  events: { track: (collection: string, recordId: string, type: string, titulo?: string) => post('/api/events', { collection, recordId, type, titulo }) },
   me: { imoveis: () => req('/api/me/imoveis') },
   forms: { submit: (name: string, values: any) => post(`/api/forms/${encodeURIComponent(name)}`, values) },
   reservations: {
