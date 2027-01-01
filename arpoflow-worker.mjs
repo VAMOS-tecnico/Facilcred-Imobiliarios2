@@ -18,6 +18,8 @@ async function ensure(db) {
     db.prepare(`CREATE TABLE IF NOT EXISTS fc_sessions (token TEXT PRIMARY KEY, email TEXT NOT NULL, expires_at INTEGER NOT NULL)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS fc_records (collection TEXT NOT NULL, id TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, data TEXT NOT NULL, owner_email TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (collection, id))`),
     db.prepare(`CREATE TABLE IF NOT EXISTS fc_resets (email TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS fc_events (id TEXT PRIMARY KEY, collection TEXT NOT NULL, record_id TEXT NOT NULL, type TEXT NOT NULL, actor_email TEXT, created_at TEXT NOT NULL)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS fc_events_idx ON fc_events (collection, record_id, created_at)`),
   ]);
 }
 function cookieToken(req) {
@@ -41,6 +43,9 @@ async function newSession(env, email) {
 }
 const isAdmin = (env, user) => !!user && !!env.ADMIN_EMAIL && user.email.toLowerCase() === String(env.ADMIN_EMAIL).toLowerCase();
 const row2rec = (r) => ({ id: r.id, revision: r.revision, data: JSON.parse(r.data), createdAt: r.created_at, updatedAt: r.updated_at });
+async function logEvent(env, collection, recordId, type, actor) {
+  try { await env.DB.prepare(`INSERT INTO fc_events (id,collection,record_id,type,actor_email,created_at) VALUES (?,?,?,?,?,?)`).bind(crypto.randomUUID(), collection, recordId, type, actor || null, new Date().toISOString()).run(); } catch {}
+}
 async function canRead(env, user, col) {
   if (col === 'imoveis' || col === 'anuncios') return true; // catálogo público + serviços públicos
   if (isAdmin(env, user)) return true;
@@ -227,6 +232,30 @@ async function api(req, env, url) {
       .bind('visitas', id, 1, JSON.stringify(data), user.email, now, now).run();
     return json({ booking: { id, slot_id: data.slot_id, status: 'confirmed', created_at: now }, replayed: false });
   }
+  // ---- Eventos públicos: visualização / clique / favorito ----
+  if (p === '/api/events' && method === 'POST') {
+    const col = String(body.collection || ''), rid = String(body.recordId || ''), type = String(body.type || '');
+    if (!['imoveis', 'anuncios'].includes(col) || !rid || !['view', 'click', 'favorite', 'contact'].includes(type)) return err('Evento inválido.');
+    const rec = await env.DB.prepare(`SELECT id FROM fc_records WHERE collection=? AND id=?`).bind(col, rid).first();
+    if (!rec) return err('Anúncio não encontrado.', 404);
+    await logEvent(env, col, rid, type, user?.email || null);
+    return json({ ok: true });
+  }
+  // ---- Painel do cliente: os MEUS imóveis publicados + desempenho ----
+  if (p === '/api/me/imoveis' && method === 'GET') {
+    if (!user) return err('Entre na sua conta para ver os seus imóveis.', 401);
+    const rows = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection='imoveis' AND owner_email=? ORDER BY created_at DESC LIMIT 500`).bind(user.email).all();
+    const recs = (rows.results || []).map(row2rec);
+    const out = [];
+    for (const r of recs) {
+      const ev = await env.DB.prepare(`SELECT type, COUNT(*) AS n FROM fc_events WHERE collection='imoveis' AND record_id=? GROUP BY type`).bind(r.id).all();
+      const c = { view: 0, click: 0, favorite: 0, contact: 0 };
+      for (const e of (ev.results || [])) if (e.type in c) c[e.type] = Number(e.n) || 0;
+      const favs = await env.DB.prepare(`SELECT COUNT(*) AS n FROM fc_records WHERE collection='propostas' AND owner_email=? AND data LIKE ?`).bind(user.email, '%' + r.id + '%').first();
+      out.push({ ...r, stats: { ...c, favorites: c.favorite + (Number(favs?.n) || 0) } });
+    }
+    return json({ records: out, total: out.length });
+  }
   // ---- Dados genéricos (list/create/update/remove) ----
   const m = p.match(/^\/api\/data\/([a-z0-9_]+)(?:\/([^/]+))?$/i);
   if (m) {
@@ -276,6 +305,15 @@ async function api(req, env, url) {
       const exp = url.searchParams.get('revision');
       if (exp != null && Number(exp) !== cur.revision) return err('Registo alterado. Atualize e tente de novo.', 409);
       await env.DB.prepare(`DELETE FROM fc_records WHERE collection=? AND id=?`).bind(col, id).run();
+      if (col === 'propostas' && !isAdmin(env, user)) {
+        // Se esta proposta já foi publicada (mesmo id ou mesmo título), retirar também do catálogo público.
+        const titulo = (() => { try { return JSON.parse(cur.data)?.titulo || ''; } catch { return ''; } })();
+        const pub = await env.DB.prepare(`SELECT id FROM fc_records WHERE collection='imoveis' AND owner_email=?`).bind(user.email).all();
+        for (const pr of (pub.results || [])) {
+          let pt = ''; try { pt = JSON.parse(pr.data)?.nome || JSON.parse(pr.data)?.titulo || ''; } catch {}
+          if (pr.id === id || (titulo && pt === titulo)) await env.DB.prepare(`DELETE FROM fc_records WHERE collection='imoveis' AND id=?`).bind(pr.id).run();
+        }
+      }
       return json({ id, deleted: true });
     }
   }

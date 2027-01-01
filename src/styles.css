@@ -157,3 +157,25 @@ header:has(>.svc-bar) .svc-bar{gap:6px 10px;padding:10px 0}
 #plans .plans-head{margin-bottom:14px}
 /* botão Ver imóveis legível no telemóvel */
 #plans .plans-close{min-height:48px!important;height:auto!important;padding:12px 22px!important;border-radius:40px!important;line-height:1.2!important;white-space:nowrap!important}
+
+/* ===== Painel do cliente: Meus imóveis ===== */
+.account-dialog{width:min(94%,640px)}
+.my-title{font-size:19px;margin:24px 0 8px}
+.my-empty{color:#52616f;font-size:14px;margin:6px 0 14px}
+.my-card{border:1px solid #dde2e7;border-radius:13px;padding:14px;margin:12px 0;background:#fff}
+.my-card-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.my-card-top b{display:block;font-size:16px;line-height:1.3}
+.my-card-top small{display:block;color:#52616f;margin-top:4px;font-size:13px;line-height:1.4}
+.my-card-top>button{flex:none;width:40px;height:40px;border:1px solid var(--line);border-radius:40px;background:white;display:grid;place-items:center}
+.my-stats{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.my-stats span{display:inline-flex;align-items:center;gap:6px;background:#f3f6f8;border:1px solid #e2e7ed;border-radius:40px;padding:6px 11px;font-size:13px;font-weight:bold}
+.my-stats svg{width:16px;height:16px;color:#af450f}
+.my-detail{background:#fff2e9;border:1px solid #ffd9c2;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.5}
+.my-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.my-actions button,.my-actions a{min-height:40px;border:1px solid var(--line);border-radius:9px;background:white;padding:0 13px;display:inline-flex;align-items:center;justify-content:center;gap:7px;font-weight:bold;font-size:14px;text-decoration:none;color:inherit}
+.my-actions button:hover,.my-actions a:hover{border-color:#ff7737;color:#ac420e}
+.my-actions svg{width:17px;height:17px}
+.my-actions .danger{background:#b42318;border-color:#b42318;color:white}
+.my-actions .danger-ghost{color:#b42318;border-color:#f0c9c4}
+.my-actions .danger-ghost:hover{border-color:#b42318;color:#b42318}
+@media(max-width:640px){.my-actions button,.my-actions a{flex:1 1 44%;min-height:44px}}
