@@ -186,3 +186,13 @@ header:has(>.svc-bar) .svc-bar{gap:6px 10px;padding:10px 0}
 .my-int-item span{color:#5b6b7a}
 .my-int-item p{margin:4px 0}
 .my-int-item a{display:inline-flex;margin-top:4px;font-weight:bold;color:#128c4a;text-decoration:none}
+
+/* ===== Pagamentos PaySuite nos Planos ===== */
+#plans .plan-action{font-weight:bold;color:#af450f;white-space:nowrap}
+#plans .boost-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:18px}
+#plans .boost-actions p{margin:0;color:#49596a}
+#plans .boost-actions button{width:auto!important;display:inline-flex!important;grid-template-columns:none!important;border:1px solid var(--line);border-radius:40px;background:#fff;padding:10px 18px!important;font-weight:bold}
+#plans .boost-actions button:hover{border-color:#ff7737;color:#ac420e}
+#plans .pay-msg{background:#fff2e9;border:1px solid #ffd9c2;border-radius:10px;padding:12px}
+.my-plan{margin:14px 0;padding:12px 14px;background:#f6f9fb;border:1px solid #dfe8ef;border-radius:10px;font-size:13px;line-height:1.6}
+.my-plan span{display:block;color:#52616f}

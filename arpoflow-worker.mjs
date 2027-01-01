@@ -22,6 +22,9 @@ async function ensure(db) {
     db.prepare(`CREATE INDEX IF NOT EXISTS fc_events_idx ON fc_events (collection, record_id, created_at)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS fc_hits (ip TEXT NOT NULL, kind TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY (ip, kind, ts))`),
     db.prepare(`CREATE TABLE IF NOT EXISTS fc_favorites (email TEXT NOT NULL, record_id TEXT NOT NULL, titulo TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, PRIMARY KEY (email, record_id))`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS fc_payments (id TEXT PRIMARY KEY, email TEXT NOT NULL, plan_key TEXT NOT NULL, amount INTEGER NOT NULL, method TEXT NOT NULL DEFAULT 'mpesa', status TEXT NOT NULL DEFAULT 'pending', paysuite_id TEXT, reference TEXT NOT NULL UNIQUE, checkout_url TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, paid_at TEXT)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS fc_payments_email_idx ON fc_payments (email, created_at)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS fc_subscriptions (email TEXT PRIMARY KEY, plan_key TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active', current_period_end TEXT, updated_at TEXT NOT NULL)`),
   ]);
 }
 function cookieToken(req) {
@@ -394,6 +397,91 @@ async function api(req, env, url) {
     }
     await env.DB.batch(stmts);
     return json({ ok: true, total: lista.length });
+  }
+  // ---- Pagamentos PaySuite: planos e destaques (valores fixos no servidor) ----
+  const PLAN_PRICES = { proprietario: 250, agente: 750, imobiliaria: 1500, premium: 3000, destaque7: 150, destaque30: 500 };
+  const PLAN_LABELS = { proprietario: 'Plano Proprietário FácilCred', agente: 'Plano Agente FácilCred', imobiliaria: 'Plano Imobiliária FácilCred', premium: 'Plano Premium FácilCred', destaque7: 'Destaque 7 dias FácilCred', destaque30: 'Destaque 30 dias FácilCred' };
+  const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  async function verifyPaysuiteSignature(req, raw, secret) {
+    const sig = String(req.headers.get('x-signature') || req.headers.get('x-paysuite-signature') || '').trim().toLowerCase();
+    if (!sig || !secret) return false;
+    const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const mac = await crypto.subtle.sign('HMAC', key, enc.encode(raw));
+    return hex(mac) === sig;
+  }
+  async function activatePaidPayment(env, payment) {
+    const now = new Date();
+    const isDestaque = payment.plan_key.startsWith('destaque');
+    const days = payment.plan_key === 'destaque30' ? 30 : payment.plan_key === 'destaque7' ? 7 : 30;
+    const end = new Date(now.getTime() + days * 864e5).toISOString();
+    if (isDestaque) {
+      await env.DB.prepare(`UPDATE fc_subscriptions SET plan_key=CASE WHEN plan_key='gratuito' OR plan_key='' THEN 'gratuito' ELSE plan_key END, status='active', current_period_end=?, updated_at=? WHERE email=?`).bind(end, now.toISOString(), payment.email).run();
+    } else {
+      await env.DB.prepare(`INSERT INTO fc_subscriptions (email,plan_key,status,current_period_end,updated_at) VALUES (?,?, 'active', ?, ?) ON CONFLICT(email) DO UPDATE SET plan_key=excluded.plan_key,status='active',current_period_end=excluded.current_period_end,updated_at=excluded.updated_at`).bind(payment.email, payment.plan_key, end, now.toISOString()).run();
+    }
+    await env.DB.prepare(`UPDATE fc_payments SET status='paid', paid_at=?, updated_at=? WHERE id=? AND status!='paid'`).bind(now.toISOString(), now.toISOString(), payment.id).run();
+  }
+  if (p === '/api/payments/plans' && method === 'GET') {
+    return json({ plans: Object.entries(PLAN_PRICES).map(([key, amount]) => ({ key, label: PLAN_LABELS[key], amount })) });
+  }
+  if (p === '/api/payments/checkout' && method === 'POST') {
+    if (!user) return err('Entre na sua conta para pagar um plano.', 401);
+    if (!(await rateLimit(env, req, 'checkout', 10, 60 * 60 * 1000))) return err('Demasiadas tentativas. Aguarde e tente novamente.', 429);
+    const planKey = String(body.plan || '').trim();
+    const method = String(body.method || 'mpesa').trim().toLowerCase();
+    if (!PLAN_PRICES[planKey]) return err('Plano inválido.');
+    if (!['mpesa', 'emola', 'mkesh'].includes(method)) return err('Método de pagamento inválido.');
+    if (!env.PAYSUITE_TOKEN) return err('Pagamentos ainda não estão configurados.', 503);
+    const amount = PLAN_PRICES[planKey];
+    const id = crypto.randomUUID();
+    const reference = ('FC' + Date.now().toString(36).toUpperCase() + crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()).slice(0, 50);
+    const now = new Date().toISOString();
+    await env.DB.prepare(`INSERT INTO fc_payments (id,email,plan_key,amount,method,status,reference,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)`).bind(id, user.email, planKey, amount, method, 'pending', reference, now, now).run();
+    const origin = new URL(req.url).origin;
+    let resp;
+    try {
+      resp = await fetch('https://paysuite.tech/api/v1/payments', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${env.PAYSUITE_TOKEN}`, 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ amount: amount.toFixed(2), method, reference, description: (PLAN_LABELS[planKey] + ' - ' + amount + ' MT').slice(0, 125), return_url: origin + '/?pagamento=pendente', webhook_url: origin + '/api/payments/webhook' }),
+      });
+    } catch {
+      await env.DB.prepare(`UPDATE fc_payments SET status='failed', updated_at=? WHERE id=?`).bind(new Date().toISOString(), id).run();
+      return err('Não foi possível iniciar o pagamento. Tente novamente.', 502);
+    }
+    const data = await resp.json().catch(() => ({}));
+    const checkoutUrl = data?.data?.checkout_url || data?.checkout_url || '';
+    const paysuiteId = data?.data?.id || data?.id || null;
+    if (!resp.ok || !checkoutUrl) {
+      await env.DB.prepare(`UPDATE fc_payments SET status='failed', paysuite_id=?, updated_at=? WHERE id=?`).bind(paysuiteId, new Date().toISOString(), id).run();
+      return err('Não foi possível iniciar o pagamento. Verifique o método escolhido e tente novamente.', 502);
+    }
+    await env.DB.prepare(`UPDATE fc_payments SET paysuite_id=?, checkout_url=?, updated_at=? WHERE id=?`).bind(paysuiteId, checkoutUrl, new Date().toISOString(), id).run();
+    return json({ id, reference, checkoutUrl, amount, plan: planKey, method }, 201);
+  }
+  if (p === '/api/payments/webhook' && method === 'POST') {
+    const raw = await req.clone().text();
+    if (!(await verifyPaysuiteSignature(req, raw, env.PAYSUITE_WEBHOOK_SECRET || ''))) return err('Assinatura inválida.', 401);
+    let evt = {}; try { evt = JSON.parse(raw); } catch { return err('Payload inválido.', 400); }
+    const data = evt.data || {};
+    const reference = String(data.reference || evt.reference || '').trim();
+    if (!reference) return err('Referência em falta.', 400);
+    const payment = await env.DB.prepare(`SELECT * FROM fc_payments WHERE reference=?`).bind(reference).first();
+    if (!payment) return err('Pagamento não encontrado.', 404);
+    const amount = Number(data.amount ?? evt.amount ?? 0);
+    if (amount && Math.round(amount) !== Number(payment.amount)) return err('Valor não corresponde.', 400);
+    if (evt.event === 'payment.success' || data.status === 'completed' || data.status === 'paid' || data.status === 'success') {
+      if (payment.status !== 'paid') await activatePaidPayment(env, payment);
+    } else if (evt.event === 'payment.failed' || data.status === 'failed') {
+      if (payment.status === 'pending') await env.DB.prepare(`UPDATE fc_payments SET status='failed', updated_at=? WHERE id=?`).bind(new Date().toISOString(), payment.id).run();
+    }
+    return json({ ok: true });
+  }
+  if (p === '/api/me/pagamentos' && method === 'GET') {
+    if (!user) return err('Entre na sua conta para ver os seus pagamentos.', 401);
+    const pays = await env.DB.prepare(`SELECT id,plan_key,amount,method,status,reference,created_at,paid_at FROM fc_payments WHERE email=? ORDER BY created_at DESC LIMIT 50`).bind(user.email).all();
+    const sub = await env.DB.prepare(`SELECT plan_key,status,current_period_end,updated_at FROM fc_subscriptions WHERE email=?`).bind(user.email).first();
+    return json({ pagamentos: pays.results || [], plano: sub || { plan_key: 'gratuito', status: 'active', current_period_end: null } });
   }
   // ---- Dados genéricos (list/create/update/remove) ----
   const m = p.match(/^\/api\/data\/([a-z0-9_]+)(?:\/([^/]+))?$/i);

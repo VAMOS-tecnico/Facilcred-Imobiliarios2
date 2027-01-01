@@ -24,6 +24,7 @@ export const fc = {
   },
   events: { track: (collection: string, recordId: string, type: string, titulo?: string) => post('/api/events', { collection, recordId, type, titulo }) },
   me: { imoveis: () => req('/api/me/imoveis'), favoritos: () => req('/api/me/favoritos'), guardarFavoritos: (favoritos: any[]) => req('/api/me/favoritos', { method: 'PUT', body: JSON.stringify({ favoritos }) }) },
+  payments: { checkout: (plan: string, method: string) => post('/api/payments/checkout', { plan, method }), mine: () => req('/api/me/pagamentos') },
   forms: { submit: (name: string, values: any) => post(`/api/forms/${encodeURIComponent(name)}`, values) },
   reservations: {
     slots: (name: string) => req(`/api/reservations/${encodeURIComponent(name)}/slots`),

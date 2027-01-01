@@ -7,6 +7,8 @@ export default {
     env: {
       DB: { type: 'd1', name: 'facilcred-marketplace-dados', id: '6b84a751-eece-4ee6-b86e-6b44e6c46885' },
       RESEND_API_KEY: { type: 'secret' },
+      PAYSUITE_TOKEN: { type: 'secret' },
+      PAYSUITE_WEBHOOK_SECRET: { type: 'secret' },
       MAIL_FROM: { type: 'text', value: 'FácilCred <no-reply@negobotmoz.online>' },
       ADMIN_EMAIL: { type: 'text', value: 'contacto.negobotmoz@gmail.com' },
     },
