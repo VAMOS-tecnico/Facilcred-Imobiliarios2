@@ -59,7 +59,7 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
      rec.ondataavailable=(e:any)=>{if(e.data&&e.data.size)chunks.push(e.data)}
      const done=new Promise<Blob|null>(r=>{rec.onstop=()=>r(new Blob(chunks,{type:mime||'video/webm'}))})
      rec.start(200);const iv=setInterval(draw,500);await new Promise(r=>setTimeout(r,6000));clearInterval(iv);draw();rec.stop()
-     const blob=await done; if(!blob||!blob.size)fail('o video automatico ficou vazio neste navegador')
+     const blob0=await done; if(!blob0||!blob0.size){fail('o video automatico ficou vazio neste navegador');return null} const blob:Blob=blob0
      const ext=(mime||blob.type).includes('mp4')?'mp4':'webm'
      return new File([blob],`slideshow-${Date.now()}.${ext}`,{type:(blob.type||'video/webm').split(';')[0]})
    }catch(e:any){if(e?.message)throw e;throw new Error('falha ao gerar o video automatico a partir da foto')}
