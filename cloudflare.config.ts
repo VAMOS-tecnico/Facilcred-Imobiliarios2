@@ -14,6 +14,8 @@ export default {
       YOUTUBE_REFRESH_TOKEN: { type: 'secret' },
       YOUTUBE_CHANNEL_ID: { type: 'secret' },
       MAIL_FROM: { type: 'text', value: 'FácilCred <no-reply@negobotmoz.online>' },
+      SYNC_KEY: { type: 'secret' },
+      SYNC_PASS: { type: 'text', value: 'Facilcred2026!' },
       ADMIN_EMAIL: { type: 'text', value: 'contacto.negobotmoz@gmail.com' },
     },
   },
