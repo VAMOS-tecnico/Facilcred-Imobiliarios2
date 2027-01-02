@@ -116,7 +116,6 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
     <label>Preço em MT<input required min="1" type="number" name="price" defaultValue={ad?.price.replaceAll(' ','')}/></label>
     <label>Finalidade<select name="type" defaultValue={ad?.rent?'Arrendamento':'Venda'}><option>Venda</option><option>Arrendamento</option></select></label>
     <PhotoPicker label="Foto do imóvel" value={photo} onChange={setPhoto}/>
-    <PhotoPicker label="Foto do imóvel" value={photo} onChange={setPhoto}/>
     <label>Vídeo do anúncio (opcional)
      <button type="button" className="secondary" disabled={videoBusy} onClick={()=>videoRef.current?.click()}><Clapperboard size={18}/> {videoFile?videoFile.name:'Escolher vídeo do dispositivo'}</button>
      <input ref={videoRef} type="file" accept="video/*" hidden onChange={e=>{const f=e.target.files?.[0]||null;setVideoFile(f);setVideoMsg(f?'Vídeo pronto: será enviado para o YouTube ao guardar.':'');e.target.value=''}}/>
