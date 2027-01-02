@@ -620,8 +620,8 @@ header:has(>.svc-bar) .svc-bar{gap:6px 10px;padding:10px 0}
 .panel-exact .account span{display:flex;flex-direction:column}
 .panel-exact .account small{margin-top:3px}
 .panel-exact main{padding:28px 0;display:block}
-.panel-exact section{color:#fff;background:linear-gradient(90deg,#0c223b 0%,#102945 29%,#102945ca 43%,#10294511 76%),url('/assets/ref-url-020ca15efebd0777725e420f6b19eac75b8653f54561ac2383dd34a7cb83822f.webp') right 54%/72% no-repeat,#102945;border-radius:18px;padding:33px 38px}
-.panel-exact h1,.panel-exact h2{letter-spacing:-.04em;margin:0}
+.panel-exact section{color:#fff;background:linear-gradient(90deg,#0c223b 0%,#102945 29%,#102945ca 43%,#10294511 76%),url('/assets/ref-url-020ca15efebd0777725e420f6b19eac75b8653f54561ac2383dd34a7cb83822f.webp') right 54%/72% no-repeat,#102945!important;border-radius:18px;padding:33px 38px}
+.panel-exact h1,.panel-exact h2{letter-spacing:-.04em;margin:0;font-family:Arial,sans-serif}
 .panel-exact h1{font-size:36px}.panel-exact h2{font-size:22px}
 .panel-exact p{line-height:1.5}
 .panel-exact section p{color:#e1eaf4;margin:7px 0 23px;font-size:16px}
