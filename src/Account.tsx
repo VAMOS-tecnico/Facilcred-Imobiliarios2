@@ -98,7 +98,7 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
      return new File([blob],`slideshow-${Date.now()}.${ext}`,{type:(blob.type||'video/webm').split(';')[0]})
    }catch(e:any){if(e?.message)throw e;throw new Error('falha ao gerar o video automatico a partir da foto')}
   }
- async function adicionarMusicaVideo(file:File):Promise<File>{
+ async function adicionarMusicaVideo(file:File,seedText?:string):Promise<File>{
    // Mistura música de fundo sintetizada por cima do som original do vídeo, só em memória no navegador (não ocupa espaço no servidor nem no dispositivo).
    const fail=(m:string)=>{throw new Error(m)}
    const url=URL.createObjectURL(file)
