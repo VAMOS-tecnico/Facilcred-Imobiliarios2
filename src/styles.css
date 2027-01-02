@@ -664,7 +664,7 @@ header:has(>.svc-bar) .svc-bar{gap:6px 10px;padding:10px 0}
 .panel-exact main>footer{margin-top:22px}
 .panel-exact-close{position:absolute;top:14px;right:16px;z-index:5;width:40px;height:40px;display:grid;place-items:center;background:#fff;border:1px solid #e1e7ee;border-radius:50%}
 .panel-exact-backdrop{position:fixed;inset:0;z-index:10;background:#0a203990;display:grid;place-items:center;padding:16px}
-.panel-exact dialog{width:min(92%,460px);color:inherit;padding:25px;overflow:auto;display:block;margin:auto}
+.panel-exact dialog{width:min(92%,460px);max-height:calc(100dvh - 32px);color:inherit;padding:25px;overflow:auto;display:block;margin:auto}
 .panel-exact dialog .heading{margin-bottom:16px}
 .panel-exact input,.panel-exact select{background:#fff;border:1px solid #ccd5df;border-radius:7px;padding:10px;width:100%}
 .panel-exact label,.panel-exact form{display:grid;gap:8px;min-width:0}
