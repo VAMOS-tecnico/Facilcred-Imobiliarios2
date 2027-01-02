@@ -362,13 +362,23 @@ async function api(req, env, url) {
       // eventos antigos, também a chave por título — sem duplicar quando são a mesma.
       const keys = [...new Set([r.id, titulo ? 'titulo:' + titulo : ''].filter(Boolean))];
       const c = { view: 0, click: 0, favorite: 0, contact: 0 };
+      const detalhe = { ultimos7: { view: 0, click: 0, favorite: 0, contact: 0 }, ultimos30: { view: 0, click: 0, favorite: 0, contact: 0 }, ultimoContacto: null };
+      const desde7 = new Date(Date.now() - 7 * 864e5).toISOString();
+      const desde30 = new Date(Date.now() - 30 * 864e5).toISOString();
       for (const k of keys) {
         const ev = await env.DB.prepare(`SELECT type, COUNT(*) AS n FROM fc_events WHERE record_id=? GROUP BY type`).bind(k).all();
         for (const e of (ev.results || [])) if (e.type in c) c[e.type] += Number(e.n) || 0;
+        const ev7 = await env.DB.prepare(`SELECT type, COUNT(*) AS n FROM fc_events WHERE record_id=? AND created_at>=? GROUP BY type`).bind(k, desde7).all();
+        for (const e of (ev7.results || [])) if (e.type in detalhe.ultimos7) detalhe.ultimos7[e.type] += Number(e.n) || 0;
+        const ev30 = await env.DB.prepare(`SELECT type, COUNT(*) AS n FROM fc_events WHERE record_id=? AND created_at>=? GROUP BY type`).bind(k, desde30).all();
+        for (const e of (ev30.results || [])) if (e.type in detalhe.ultimos30) detalhe.ultimos30[e.type] += Number(e.n) || 0;
+        const uc = await env.DB.prepare(`SELECT created_at FROM fc_events WHERE record_id=? AND type='contact' ORDER BY created_at DESC LIMIT 1`).bind(k).first();
+        if (uc?.created_at && (!detalhe.ultimoContacto || uc.created_at > detalhe.ultimoContacto)) detalhe.ultimoContacto = uc.created_at;
       }
+      detalhe.taxaContacto = c.view ? Math.round((c.contact / c.view) * 1000) / 10 : 0;
       const dup = titulo && seenTitulo.has(titulo);
       if (titulo) seenTitulo.add(titulo);
-      out.push({ ...r, stats: c, duplicateOfTitle: dup });
+      out.push({ ...r, stats: c, statsDetalhe: detalhe, duplicateOfTitle: dup });
     }
     // Interessados: quem preencheu o formulário "Tenho interesse" nos meus imóveis.
     const intRows = await env.DB.prepare(`SELECT data, created_at FROM fc_records WHERE collection='pedidos' AND data LIKE '%"imovelId":"%' ORDER BY created_at DESC LIMIT 500`).all().catch(() => ({ results: [] }));
