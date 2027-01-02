@@ -381,6 +381,75 @@ async function api(req, env, url) {
     }
     return json({ items: rows }, 200, cors);
   }
+  // ---- Assistente IA (Groq) ----
+  // Público: ajuda visitantes a procurar imóveis reais publicados.
+  // Admin (só proprietário): resume propostas/visitas/pedidos — só leitura, nunca altera nada.
+  // A chave fica só no servidor (secret GROQ_API_KEY do Worker); o browser nunca a vê.
+  if (p === '/api/assistente' && method === 'POST') {
+    const mode = body.mode === 'admin' ? 'admin' : 'public';
+    if (mode === 'admin' && !isAdmin(env, user)) return err('Apenas o proprietário pode usar o assistente do Painel.', 401);
+    if (!(await rateLimit(env, req, mode === 'admin' ? 'assistente-admin' : 'assistente', mode === 'admin' ? 60 : 30, 60 * 60 * 1000))) return err('Limite de mensagens atingido. Aguarde alguns minutos e tente novamente.', 429);
+    const hist = (Array.isArray(body.messages) ? body.messages : []).filter((m) => m && (m.role === 'user' || m.role === 'assistant') && String(m.content || '').trim()).slice(-10).map((m) => ({ role: m.role, content: String(m.content).slice(0, 1000) }));
+    if (!hist.length || hist[hist.length - 1].role !== 'user') return err('Escreva uma mensagem.');
+    if (!env.GROQ_API_KEY) return err('O assistente ainda não está ligado. Use a pesquisa normal do site para encontrar imóveis.', 503);
+    const linhasImovel = (d, id) => {
+      const nome = d.nome || d.titulo || '';
+      if (!nome) return null;
+      const partes = String(nome).split('·').map((x) => x.trim());
+      const tipo = d.tipo || partes[0] || '';
+      const modo = d.modo || (/alug|arrend/i.test(d.detalhes || nome) ? 'Aluguel' : 'Venda');
+      const local = d.local || partes[1] || '';
+      const preco = d.preco ?? d.valor ?? null;
+      const extra = [d.quartos != null ? d.quartos + ' quartos' : '', d.area != null ? d.area + ' m²' : '', d.vagas != null ? d.vagas + ' vagas' : ''].filter(Boolean).join(', ');
+      return `- [${id}] ${nome} | ${tipo} | ${modo} | ${local} | ${preco != null ? Number(preco).toLocaleString('pt-MZ') + ' MT' : 'Preço sob consulta'}${extra ? ' | ' + extra : ''}`;
+    };
+    let contexto = '';
+    try {
+      if (mode === 'admin') {
+        const q = async (sql, ...bind) => { try { const r = await env.DB.prepare(sql).bind(...bind).all(); return r.results || []; } catch { return []; } };
+        const props = await q(`SELECT data, created_at FROM fc_records WHERE collection='propostas' ORDER BY created_at DESC LIMIT 25`);
+        const vis = await q(`SELECT data, created_at FROM fc_records WHERE collection='visitas' ORDER BY created_at DESC LIMIT 15`);
+        const ped = await q(`SELECT data, created_at FROM fc_records WHERE collection='pedidos' ORDER BY created_at DESC LIMIT 15`);
+        const gest = await q(`SELECT data FROM fc_records WHERE collection='gestao' LIMIT 500`);
+        const jd = (r) => { try { return JSON.parse(r.data); } catch { return {}; } };
+        const porEstado = {};
+        for (const r of gest) { const e = jd(r).estado || '(sem estado)'; porEstado[e] = (porEstado[e] || 0) + 1; }
+        const fmt = (arr, fn) => arr.map((r) => fn(jd(r), r)).filter(Boolean).join('\n') || '(nenhum)';
+        contexto = [
+          `CONTAGEM GESTÃO DE IMÓVEIS POR ESTADO: ${JSON.stringify(porEstado)}`,
+          `PROPOSTAS RECENTES (mais recentes primeiro):\n${fmt(props, (d, r) => `- ${String(r.created_at).slice(0, 10)} | ${d.titulo || d.nome || '(sem título)'} | estado: ${d.estado || '(sem estado)'} | ${d.local || ''} | ${d.preco ?? d.valor ?? 'sem preço'} MT`)}`,
+          `VISITAS RECENTES:\n${fmt(vis, (d, r) => `- ${String(r.created_at).slice(0, 10)} | imóvel: ${d.imovelTitulo || d.titulo || d.slot_id || '(sem título)'} | estado: ${d.status || d.estado || ''} | ${d.email || ''}`)}`,
+          `PEDIDOS/CONTATOS RECENTES:\n${fmt(ped, (d, r) => `- ${String(r.created_at).slice(0, 10)} | ${d.nome || ''} | assunto: ${d.assunto || ''} | imóvel: ${d.imovelTitulo || ''} | etapa: ${d.etapa || ''}`)}`,
+        ].join('\n\n');
+      } else {
+        const linhas = [];
+        const g = await env.DB.prepare(`SELECT id, data FROM fc_records WHERE collection='gestao' ORDER BY created_at DESC LIMIT 500`).all().catch(() => ({ results: [] }));
+        for (const r of (g.results || [])) { let d = {}; try { d = JSON.parse(r.data); } catch { continue; } if (d.tipo === 'Imóveis' && d.estado === 'Disponível') { const l = linhasImovel(d, r.id); if (l) linhas.push(l); } }
+        const pr = await env.DB.prepare(`SELECT id, data FROM fc_records WHERE collection='propostas' ORDER BY created_at DESC LIMIT 500`).all().catch(() => ({ results: [] }));
+        for (const r of (pr.results || [])) { let d = {}; try { d = JSON.parse(r.data); } catch { continue; } if (d.estado === 'Disponível' || d.estado === 'Aceita') { const l = linhasImovel(d, r.id); if (l) linhas.push(l); } }
+        contexto = linhas.length ? `ANÚNCIOS PUBLICADOS (${linhas.length} no total, a mostrar até 60):\n` + linhas.slice(0, 60).join('\n') : 'Não há anúncios publicados de momento.';
+      }
+    } catch { contexto = '(contexto indisponível de momento)'; }
+    const system = mode === 'admin'
+      ? 'És o assistente do Painel Admin da FácilCred Imobiliários (Moçambique). Respondes em português (PT-MZ), de forma breve e útil, para ajudar o proprietário na gestão. Usa APENAS os dados fornecidos abaixo; nunca inventes valores, nomes ou estados. És só de leitura: nunca digas que alteraste, apagaste ou aprovaste algo — sugere ações para o proprietário confirmar no Painel. Se a pergunta não puder ser respondida com os dados, diz isso claramente.\n\n' + contexto
+      : 'És o assistente da FácilCred Imobiliários (Moçambique). Respondes em português (PT-MZ), de forma breve e acolhedora, para ajudar visitantes a encontrar imóveis. Usa APENAS os anúncios reais fornecidos abaixo; nunca inventes imóveis, preços, locais ou contactos. Quando houver correspondências, lista-as com título, local e preço exatos como estão nos dados. Se não houver correspondência, diz que não encontrámos e sugere ajustar a pesquisa (outro local, preço ou tipo). Não prometas disponibilidade nem condições de pagamento que não estejam nos dados.\n\n' + contexto;
+    let gr;
+    try {
+      gr = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.GROQ_API_KEY },
+        body: JSON.stringify({ model: env.GROQ_MODEL || 'openai/gpt-oss-20b', temperature: 0.3, max_tokens: 700, messages: [{ role: 'system', content: system }, ...hist] }),
+      });
+    } catch { return err('Não foi possível contactar o assistente. Tente novamente.', 502); }
+    const gj = await gr.json().catch(() => ({}));
+    if (!gr.ok) {
+      if (gr.status === 429) return err('O assistente atingiu o limite do momento. Tente novamente daqui a pouco ou use a pesquisa normal.', 429);
+      return err('O assistente não respondeu agora. Tente novamente.', 502);
+    }
+    const reply = String(gj?.choices?.[0]?.message?.content || '').trim();
+    if (!reply) return err('O assistente não respondeu agora. Tente novamente.', 502);
+    return json({ reply });
+  }
   // ---- Formulários públicos (contacto) -> entram como pedidos ----
   if (p.startsWith('/api/forms/')) {
     if (isSpam(body) || !(await rateLimit(env, req, 'form', 20, 60 * 60 * 1000))) return json({ submitted: true, id: crypto.randomUUID(), replayed: false, successMessage: 'Recebido.' });

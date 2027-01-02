@@ -7,6 +7,7 @@ export default {
     env: {
       DB: { type: 'd1', name: 'facilcred-marketplace-dados', id: '6b84a751-eece-4ee6-b86e-6b44e6c46885' },
       RESEND_API_KEY: { type: 'secret' },
+      GROQ_API_KEY: { type: 'secret' },
       PAYSUITE_TOKEN: { type: 'secret' },
       PAYSUITE_WEBHOOK_SECRET: { type: 'secret' },
       YOUTUBE_CLIENT_ID: { type: 'secret' },

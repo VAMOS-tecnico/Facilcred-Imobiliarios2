@@ -695,3 +695,26 @@ dialog:not(.account-dialog){border-radius:36px;max-height:calc(100dvh - 32px);ov
 /* Painel da conta: mesma cor de fundo do painel público (branco).
    Mantém cartões brancos com borda cinzenta e a identidade azul existente. */
 .account-dialog,.panel2,.panel-main,.panel-app,.panel-exact{background:#fff}
+
+/* Assistente IA (Groq) — botão flutuante + painel de conversa */
+.fc-assist{position:fixed;right:18px;bottom:18px;z-index:120;font-family:inherit}
+.fc-assist-btn{display:flex;align-items:center;gap:8px;background:#1453b8;color:#fff;border:0;border-radius:999px;padding:13px 18px;font-weight:700;font-size:15px;cursor:pointer;box-shadow:0 10px 28px rgba(20,83,184,.35)}
+.fc-assist-btn:hover{background:#0f44a0}
+.fc-assist-panel{position:absolute;right:0;bottom:64px;width:min(380px,calc(100vw - 24px));max-height:min(620px,calc(100dvh - 110px));display:flex;flex-direction:column;background:#fff;border:1px solid #dbe4f0;border-radius:22px;box-shadow:0 24px 60px rgba(15,35,70,.28);overflow:hidden}
+.fc-assist-panel header{display:flex;align-items:center;justify-content:space-between;background:#1453b8;color:#fff;padding:13px 16px}
+.fc-assist-panel header span{display:flex;align-items:center;gap:8px}
+.fc-assist-panel header button{background:none;border:0;color:#fff;cursor:pointer;display:flex}
+.fc-assist-msgs{padding:14px;overflow-y:auto;display:flex;flex-direction:column;gap:9px;background:#f6f9fd;flex:1}
+.fc-msg{max-width:88%;padding:10px 13px;border-radius:16px;font-size:14px;line-height:1.5;white-space:pre-wrap;word-break:break-word;margin:0}
+.fc-msg.user{align-self:flex-end;background:#1453b8;color:#fff;border-bottom-right-radius:5px}
+.fc-msg.assistant{align-self:flex-start;background:#fff;border:1px solid #dbe4f0;border-bottom-left-radius:5px}
+.fc-typing{opacity:.65;font-style:italic}
+.fc-assist-sug{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px 0;background:#fff}
+.fc-assist-sug button{border:1px solid #bcd0ee;background:#eef4ff;color:#1453b8;border-radius:999px;padding:6px 11px;font-size:12.5px;cursor:pointer}
+.fc-assist-sug button:disabled{opacity:.5}
+.fc-assist-panel form{display:flex;gap:8px;padding:12px;align-items:center}
+.fc-assist-panel form input{flex:1;border:1px solid #c9d6ea;border-radius:999px;padding:11px 14px;font-size:14px;min-width:0}
+.fc-assist-panel form button{background:#1453b8;color:#fff;border:0;border-radius:999px;width:42px;height:42px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
+.fc-assist-panel form button:disabled{opacity:.45}
+.fc-assist-panel>small{padding:0 14px 12px;color:#7a8aa0;font-size:11.5px;line-height:1.4}
+@media(max-width:680px){.fc-assist{right:12px;bottom:12px}.fc-assist-btn{padding:12px 15px;font-size:14px}}
