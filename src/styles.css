@@ -222,3 +222,7 @@ header:has(>.svc-bar) .svc-bar{gap:6px 10px;padding:10px 0}
 .my-cover{width:100%;height:150px;object-fit:cover;border-radius:11px;display:block;margin-bottom:10px;background:#e2e7ed}
 .my-card{box-shadow:0 4px 18px #10233808}
 @media(max-width:640px){.account-dialog{padding:20px 16px}.acc-summary{grid-template-columns:repeat(2,1fr)}.acc-actions{flex-direction:column}.acc-actions .primary{width:100%}.my-cover{height:120px}}
+/* Minha conta em tela cheia */
+.account-dialog{width:100vw!important;height:100dvh!important;max-width:none!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important;overflow-y:auto;padding:28px clamp(16px,4vw,44px)}
+.account-dialog .close{position:fixed;top:14px;right:14px;z-index:5}
+@media(max-width:640px){.account-dialog{padding:22px 16px}}
