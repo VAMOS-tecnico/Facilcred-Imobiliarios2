@@ -114,7 +114,14 @@ async function api(req, env, url) {
     if (Number(file.size || 0) > 200 * 1024 * 1024) return err('Vídeo demasiado grande (máx. 200 MB).', 413);
     if (!env.YOUTUBE_CHANNEL_ID || (!env.YOUTUBE_ACCESS_TOKEN && !(env.YOUTUBE_CLIENT_ID && env.YOUTUBE_CLIENT_SECRET && env.YOUTUBE_REFRESH_TOKEN))) return err('O canal de YouTube ainda não está ligado. Publique o vídeo no YouTube e cole o link no campo abaixo.', 503);
     const title = String(form.get('title') || 'Anúncio FácilCred').slice(0, 100);
-    const metadata = { snippet: { title, description: 'Vídeo de anúncio publicado na FácilCred Imobiliários.', categoryId: '26' }, status: { privacyStatus: 'unlisted', selfDeclaredMadeForKids: false } };
+    const local = String(form.get('local') || '').slice(0, 120);
+    const preco = String(form.get('preco') || '').slice(0, 40);
+    const descParts = ['Vídeo de anúncio publicado na FácilCred Imobiliários.'];
+    if (local) descParts.push('Local: ' + local);
+    if (preco) descParts.push('Preço: ' + preco + ' MT');
+    descParts.push('Veja o anúncio completo, fotos e contactos em: https://app-arpoflow.accurate-breath.workers.dev/');
+    descParts.push('Imóveis para comprar e arrendar em Moçambique: casas, apartamentos e terrenos em Maputo, Matola, Beira, Nampula, Tete e Pemba.');
+    const metadata = { snippet: { title, description: descParts.join('\n'), categoryId: '26', tags: ['FácilCred Imobiliários', 'imóveis Moçambique', 'comprar casa', 'arrendar', 'Maputo', local].filter(Boolean) }, status: { privacyStatus: 'public', selfDeclaredMadeForKids: false } };
     let accessToken = env.YOUTUBE_ACCESS_TOKEN || '';
     if (env.YOUTUBE_CLIENT_ID && env.YOUTUBE_CLIENT_SECRET && env.YOUTUBE_REFRESH_TOKEN) {
       try {

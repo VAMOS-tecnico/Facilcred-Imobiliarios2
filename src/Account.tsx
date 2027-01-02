@@ -44,10 +44,10 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
  async function uploadVideo(title:string){
    if(!videoFile)return true
    setVideoBusy(true);setVideoMsg('A enviar o vídeo para o YouTube… pode demorar alguns minutos.')
-   try{const r=await fc.videos.upload(videoFile,title||'Anúncio FácilCred');setVideo(r.id);setVideoFile(null);setVideoMsg('Vídeo publicado no YouTube.');return true}
+   try{const r=await fc.videos.upload(videoFile,title||'Anúncio FácilCred',uploadVideo._extra);setVideo(r.id);setVideoFile(null);setVideoMsg('Vídeo publicado no YouTube.');return true}
    catch(e:any){setVideoMsg(e?.message||'Falha no envio do vídeo.');return false}
    finally{setVideoBusy(false)}
- }
+  }
  const list=ads.map((a,i)=>({...a,i})).filter(a=>filter==='Todos'||a.status===filter)
  const totalViews=ads.reduce((s,a)=>s+a.views,0),totalClicks=ads.reduce((s,a)=>s+a.clicks,0),totalFavs=ads.reduce((s,a)=>s+a.favorites,0),totalContacts=ads.reduce((s,a)=>s+a.contacts,0)
  const taxa=totalViews?Math.round(totalContacts/totalViews*1000)/10:0
@@ -124,7 +124,7 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
      <input type="url" inputMode="url" name="video" placeholder="https://youtube.com/watch?v=…" value={video} onChange={e=>setVideo(e.target.value)}/>
      <small>O vídeo fica alojado no YouTube e aparece no anúncio, sem ocupar espaço no site.</small>
     </label>
-    <button type="button" className="primary" disabled={videoBusy} onClick={async e=>{const form=(e.currentTarget as HTMLElement).closest('form');if(!form)return;const ok=await uploadVideo(String((new FormData(form)).get('title')||''));if(ok)form.requestSubmit()}}>{videoBusy?'A enviar vídeo…':ad?'Guardar alterações':'Enviar para revisão'}</button>
+    <button type="button" className="primary" disabled={videoBusy} onClick={async e=>{const form=(e.currentTarget as HTMLElement).closest('form');if(!form)return;const fd=new FormData(form);(uploadVideo as any)._extra={local:String(fd.get('place')||''),preco:String(fd.get('price')||'')};const ok=await uploadVideo(String(fd.get('title')||''));if(ok)form.requestSubmit()}}>{videoBusy?'A enviar vídeo…':ad?'Guardar alterações':'Enviar para revisão'}</button>
    </form>}
    <footer>{name} · {email}</footer>
   </dialog></div>}
