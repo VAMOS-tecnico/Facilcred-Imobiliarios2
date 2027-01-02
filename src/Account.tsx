@@ -49,7 +49,7 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
    const fail=(m:string)=>{throw new Error(m)}
    try{
      const img=await new Promise<HTMLImageElement>((res,rej)=>{const im=new Image();im.crossOrigin='anonymous';im.onload=()=>res(im);im.onerror=()=>rej(new Error('nao foi possivel carregar a foto (ligacao ou permissao da imagem)'));im.src=url})
-     const W=1280,H=720,cv=document.createElement('canvas');cv.width=W;cv.height=H;const ctx=cv.getContext('2d');if(!ctx)fail('o navegador nao conseguiu preparar a imagem')
+     const W=1280,H=720,cv=document.createElement('canvas');cv.width=W;cv.height=H;const ctx=cv.getContext('2d');if(!ctx){fail('o navegador nao conseguiu preparar a imagem');return null}
      const draw=()=>{ctx.fillStyle='#0b1b2e';ctx.fillRect(0,0,W,H);const sc=Math.max(W/img.naturalWidth,H/img.naturalHeight);const w=img.naturalWidth*sc,h=img.naturalHeight*sc;ctx.drawImage(img,(W-w)/2,(H-h)/2,w,h);ctx.fillStyle='rgba(8,22,40,.72)';ctx.fillRect(0,H-150,W,150);ctx.fillStyle='#fff';ctx.font='bold 44px sans-serif';ctx.fillText(title||'Imóvel',36,H-92);ctx.font='30px sans-serif';const sub=[extra?.local||'',extra?.preco?String(extra.preco).replace(/\B(?=(\d{3})+(?!\d))/g,' ')+' MT':''].filter(Boolean).join(' · ');if(sub)ctx.fillText(sub,36,H-48)}
      draw()
      const stream=(cv as any).captureStream(30) as MediaStream
