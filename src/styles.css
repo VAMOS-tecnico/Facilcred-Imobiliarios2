@@ -485,9 +485,9 @@ header:has(>.svc-bar) .svc-bar{gap:6px 10px;padding:10px 0}
 .panel2-body{width:min(91%,1190px);margin:0 auto;padding:28px 0 34px}
 .panel2-body h1{font-size:36px}
 .panel2-body h2{font-size:22px}
-.panel2-hero{min-height:0;display:block;padding:33px 38px;background:#102945}
-.panel2-hero img{object-position:right 54%}
-.panel2-hero:before{background:linear-gradient(90deg,#0c223b 0%,#102945 29%,#102945ca 43%,#10294511 76%)}
+.panel2-hero{min-height:0;display:block;padding:33px 38px;background:#0b2442 url('/assets/painel-hero.webp') right 54%/72% no-repeat}
+.panel2-hero img{display:none}
+.panel2-hero:before{background:linear-gradient(90deg,#0a2342 0%,#0a2545 20%,#0a2545cb 39%,#09244822 69%,transparent)}
 .panel2-hero-text{padding:0;max-width:none}
 .panel2-hero-text h1{font-size:36px;font-weight:700;margin:0}
 .panel2-hero-text p{color:#e1eaf4;font-size:16px;margin:7px 0 23px;max-width:none}
