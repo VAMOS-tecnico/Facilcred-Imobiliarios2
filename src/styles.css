@@ -226,3 +226,122 @@ header:has(>.svc-bar) .svc-bar{gap:6px 10px;padding:10px 0}
 .account-dialog{width:100vw!important;height:100dvh!important;max-width:none!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important;overflow-y:auto;padding:28px clamp(16px,4vw,44px)}
 .account-dialog .close{position:fixed;top:14px;right:14px;z-index:5}
 @media(max-width:640px){.account-dialog{padding:22px 16px}}
+
+/* Painel do anunciante (Minha conta) — layout ArpoFlow, dados reais. Escopado em .panel-app */
+.panel-app{display:grid;grid-template-columns:clamp(214px,17.6vw,264px) minmax(0,1fr);min-height:100%;text-align:left}
+.panel-side{position:sticky;top:0;height:100dvh;background:#102743;color:#fff;overflow:auto;display:flex;flex-direction:column}
+.panel-brand{display:flex;align-items:center;gap:10px;padding:24px 18px 6px;color:#fff;font-size:24px;font-weight:750;letter-spacing:-1px;text-align:left}
+.panel-brand:hover{color:#fff}
+.panel-brand small{display:block;color:#e6eef7;font-size:10px;text-transform:uppercase;letter-spacing:2.2px;margin-top:4px;font-weight:500}
+.panel-nav{padding:0 12px}
+.panel-nav em{display:block;font-style:normal;font-weight:600;font-size:10px;color:#99aec6;letter-spacing:1.5px;text-transform:uppercase;margin:34px 12px 12px}
+.panel-nav button{color:#c7d4e3;width:100%;min-height:47px;display:flex;align-items:center;gap:13px;padding:0 14px;border-radius:9px;margin:5px 0;font-weight:500;text-align:left}
+.panel-nav button:hover{background:#233e60;color:#fff}
+.panel-nav button.on{background:#233e60;color:#fff;box-shadow:inset 3px 0 #ff803d}
+.panel-nav button.on svg{color:#ff803d}
+.panel-nav button u{text-decoration:none;margin-left:auto;background:#304a69;padding:3px 7px;border-radius:6px;font-size:12px}
+.panel-city{margin-top:auto;flex:none;width:100%;color:#7198bc;opacity:.32}
+.panel-main{min-width:0;background:#f5f7fb}
+.panel-top{height:78px;background:#fff;padding:0 clamp(20px,3vw,48px);border-bottom:1px solid #e4e9f0;display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:13px}
+.panel-crumb{display:flex;align-items:center;gap:8px;color:#617189}
+.panel-crumb b{color:#22354e}
+.panel-account{display:flex;align-items:center;gap:18px}
+.panel-account>button{display:flex;align-items:center;gap:10px;font-weight:600}
+.panel-account>button:first-child{position:relative;border-right:1px solid #dce2ec;padding:6px 18px 6px 0}
+.panel-account .panel-dot:after{content:'';position:absolute;top:2px;left:14px;background:#ff7224;width:7px;height:7px;border:2px solid #fff;border-radius:50%}
+.panel-account b{display:grid;place-items:center;border-radius:50%;width:39px;height:39px;background:#ffe8d9;color:#a44110;flex:none}
+.panel-account small{display:block;color:#617189;font-weight:400;margin-top:2px}
+.panel-body{max-width:1450px;margin:auto;padding:30px clamp(20px,3vw,48px) 40px}
+.panel-body h1{font-size:30px;letter-spacing:-.04em;margin:0}
+.panel-body h2{font-size:20px;letter-spacing:-.03em;margin:0}
+.panel-headrow{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.panel-headrow p,.panel-sub{color:#617189;margin-top:6px;line-height:1.55}
+.panel-body .primary{display:inline-flex;align-items:center;gap:8px}
+.panel-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(12px,1.4vw,22px);margin-top:24px}
+.panel-stat{position:relative;background:#fff;border:1px solid #e1e7ef;border-radius:15px;box-shadow:0 2px 5px #172f5106;padding:19px;overflow:hidden}
+.panel-stat-top{display:flex;align-items:center;gap:11px;font-weight:550;color:#40526a}
+.panel-stat-top i{display:grid;place-items:center;width:35px;height:35px;border-radius:10px;font-style:normal}
+.panel-stat strong{display:block;font-size:31px;letter-spacing:-.04em;margin-top:12px}
+.panel-stat small{display:flex;align-items:center;gap:2px;color:#087752;font-weight:600;font-size:12px;margin-top:5px}
+.panel-chart{position:absolute;bottom:17px;right:7%;width:41%}
+.panel-listhead{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:30px 0 16px;flex-wrap:wrap}
+.panel-listhead>button{display:flex;align-items:center;gap:6px;font-size:13px;color:#b8480a;font-weight:700}
+.panel-search{display:flex;align-items:center;gap:9px;border:1px solid #ccd5df;background:#fff;border-radius:8px;padding:11px;min-width:min(320px,100%)}
+.panel-search input{border:none;padding:0;width:220px;max-width:80%;outline:none;background:none}
+.panel-listhead select{border:1px solid #ccd5df;background:#fff;border-radius:8px;padding:11px;font:inherit}
+.panel-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(12px,1.4vw,22px)}
+.panel-card{background:#fff;border:1px solid #e1e7ef;border-radius:15px;box-shadow:0 2px 5px #172f5106;overflow:hidden}
+.panel-cover{position:relative;height:clamp(150px,13vw,210px);background:#eaf0f6}
+.panel-cover img{width:100%;height:100%;object-fit:cover;display:block}
+.panel-cover-icon{width:64px;height:64px;margin:calc(clamp(150px,13vw,210px)/2 - 32px) auto 0;color:#8aa0b8;display:block}
+.panel-badge{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:11px;border-radius:20px;background:#fff3d6;color:#905600;padding:6px 10px;width:fit-content}
+.panel-badge:before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+.panel-badge.green{background:#dff9ed;color:#05724e}
+.panel-badge.red{background:#ffeaea;color:#a42222}
+.panel-cover .panel-badge{position:absolute;top:14px;left:14px}
+.panel-mode{position:absolute;left:14px;bottom:12px;color:#fff;background:#0b213bcf;padding:5px 9px;border-radius:6px;font-size:11px;font-weight:500}
+.panel-card-body{padding:16px 18px 18px}
+.panel-title{font-size:16px;font-weight:700;letter-spacing:-.03em;line-height:1.35;text-align:left}
+.panel-title:hover{color:#c64b0b}
+.panel-place{display:flex;align-items:center;gap:5px;color:#617189;margin-top:7px;overflow-wrap:anywhere}
+.panel-price{font-weight:700;font-size:18px;margin:14px 0 12px;border-bottom:1px solid #e8ecf2;padding-bottom:14px}
+.panel-counts{display:flex;align-items:center;gap:16px;color:#40526a;font-size:13px;font-weight:500;flex-wrap:wrap}
+.panel-counts span{display:inline-flex;align-items:center;gap:6px}
+.panel-counts svg{width:17px;height:17px}
+.panel-more{margin-left:auto;width:36px;height:36px;display:grid;place-items:center;border-radius:50%;color:#475a72}
+.panel-more:hover{background:#f6f8fb}
+.panel-empty{color:#617189;margin:18px 0}
+.panel-box{background:#fff;border:1px solid #e1e7ef;border-radius:15px;box-shadow:0 2px 5px #172f5106;overflow:hidden}
+.panel-visit,.panel-entry{display:flex;align-items:center;gap:12px;width:100%;padding:18px 22px;flex-wrap:wrap;text-align:left}
+.panel-visit+.panel-visit,.panel-entry+.panel-entry{border-top:1px solid #e8ecf2}
+.panel-visit b{color:#204063;background:#edf3fa;padding:7px 10px;border-radius:6px}
+.panel-visit span{margin-left:8px}
+.panel-visit svg:last-child{margin-left:auto}
+.panel-entry-btn:hover{background:#f6f8fb}
+.panel-entry b{margin-left:auto}
+.panel-entry .panel-badge{margin-left:auto}
+.panel-entry b+.panel-badge{margin-left:0}
+.panel-foot{text-align:center;color:#617189;font-size:12px;margin-top:26px}
+.panel-plans-btn{margin-top:18px}
+.panel-modal{position:fixed;inset:0;z-index:20;background:#0a203990;display:grid;place-items:center;padding:18px;overflow-y:auto}
+.panel-modal-card{background:#fff;border-radius:16px;width:min(94%,560px);max-height:92dvh;overflow-y:auto;padding:24px;color:#122641}
+.panel-modal-head{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:16px}
+.panel-modal-head h2{margin:0;font-size:22px}
+.panel-modal-head button{width:38px;height:38px;display:grid;place-items:center;border-radius:50%;border:1px solid #dde2e7;background:#fff;flex:none}
+.panel-modal-cover{width:100%;height:210px;object-fit:cover;border-radius:12px;margin-bottom:14px}
+.panel-modal-card h3{margin:0 0 6px;font-size:19px}
+.panel-modal-counts{margin:14px 0}
+.panel-stats-toggle{display:flex;align-items:center;gap:8px;font-weight:700;color:#b8480a;margin:10px 0}
+.panel-modal-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px;align-items:center}
+.panel-modal-actions>a,.panel-modal-actions>button:not(.primary):not(.danger):not(.danger-ghost){border:1px solid #ccd5df;border-radius:9px;padding:10px 14px;font-weight:650;color:#122641;text-decoration:none;display:inline-flex;align-items:center;gap:7px;background:#fff}
+.panel-profile-head{margin:0 0 14px}
+.acc-login-title{max-width:520px;margin:8px auto 18px}
+.account-dialog form{max-width:520px;margin:0 auto}
+@media(max-width:1150px){.panel-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.panel-stat strong{font-size:25px}}
+@media(max-width:1020px){
+ .panel-app{display:block}
+ .panel-side{position:relative;top:auto;height:auto;background:none;color:#122641;overflow:visible}
+ .panel-brand{padding:14px 4px 0;color:#102743}
+ .panel-brand small{color:#617189}
+ .panel-nav{position:fixed;z-index:30;bottom:0;left:0;right:0;background:#102743;display:flex;padding:6px 1%;justify-content:space-around;gap:2px}
+ .panel-nav em,.panel-city,.panel-crumb{display:none}
+ .panel-nav button{justify-content:center;margin:0;height:60px;border-radius:0;width:auto;flex:1}
+ .panel-nav button:hover,.panel-nav button.on{background:transparent;box-shadow:inset 0 3px #ff803d}
+ .panel-top{height:64px;justify-content:flex-end}
+ .panel-body{padding-bottom:96px}
+}
+@media(max-width:760px){
+ .panel-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .panel-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .panel-account>button:last-child span,.panel-account>button:last-child svg{display:none}
+ .panel-nav button{flex-direction:column;gap:3px;font-size:11px;padding:0 4px;white-space:nowrap}
+ .panel-body h1{font-size:24px}
+ .panel-headrow{display:grid;grid-template-columns:1fr auto}
+ .panel-headrow p{grid-column:1/-1}
+ .panel-body .primary{font-size:13px}
+ .panel-visit span{margin:0;width:100%;order:4}
+ .panel-entry{align-items:flex-start;flex-direction:column}
+ .panel-entry b,.panel-entry .panel-badge{margin-left:0}
+}
+@media(max-width:570px){.panel-grid{grid-template-columns:1fr}.panel-cover{height:48vw}.panel-cover-icon{margin-top:calc(48vw/2 - 32px)}}
+@media(max-width:370px){.panel-stats{gap:8px}.panel-stat{padding:12px}.panel-stat strong{font-size:22px}.panel-nav button{font-size:10px}.panel-chart{width:32%}}
