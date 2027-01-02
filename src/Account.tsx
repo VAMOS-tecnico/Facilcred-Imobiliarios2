@@ -7,20 +7,21 @@ const icons=[LayoutDashboard,Building2,CalendarDays,CreditCard]
 const ADMIN_FEED='https://facilcred-painel-imobiliario.contacto-negobotmoz.workers.dev/api/public/imoveis'
 const ABEL_NAME='Abel Silva Francisco'
 const ABEL_EMAIL='agenciaabelastbusiness@gmail.com'
-type Ad={id?:string,origin?:string,title:string,place:string,price:string,rent:boolean,status:string,views:number,clicks:number,favorites:number,contacts:number,img:string,interessados?:any[]}
+type Ad={id?:string,origin?:string,title:string,place:string,price:string,rent:boolean,status:string,views:number,clicks:number,favorites:number,contacts:number,img:string,video?:string,interessados?:any[]}
 const fmt=(n:number)=>n.toLocaleString('en-US').replaceAll(',',' ')
 const chartColors=['#ef671e','#347ce6','#8854dc','#0a9977']
 const chartLines=['0,32 14,32 23,23 44,23 54,15 75,15 88,5 104,5','0,34 12,27 20,30 36,16 49,23 61,12 74,16 92,3 104,7','0,34 14,25 28,30 43,17 55,22 70,8 84,15 104,3','0,34 12,29 24,31 40,18 52,23 65,17 77,20 92,7 104,3']
 const statIcons=[House,Eye,MousePointerClick,Phone]
 const statLabels=['Meus anúncios','Visualizações','Cliques','Contactos']
 const isRent=(m:any)=>/alug|arrend/i.test(String(m||''))
+const ytId=(v:any)=>{const t=String(v||'').trim();const m=t.match(/(?:youtube\.com\/(?:watch\?[^#]*v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})/)||t.match(/^([\w-]{11})$/);return m?m[1]:''}
 const statusOf=(e:any)=>!e||e==='Disponível'||e==='Activo'?'Activo':/paus/i.test(e)?'Pausado':'Em revisão'
-function fromPublic(x:any):Ad{return{id:String(x.id),origin:'publico',title:x.nome||'Imóvel',place:x.local||'',price:x.preco!=null?fmt(Number(x.preco)):'—',rent:isRent(x.modo),status:'Activo',views:0,clicks:0,favorites:0,contacts:0,img:x.foto||''}}
-function fromMine(r:any):Ad{const d=r.data||{},s=r.stats||{};return{id:String(r.id),origin:'me',title:d.titulo||d.nome||'Imóvel',place:d.local||'',price:(d.preco??d.valor)!=null?fmt(Number(d.preco??d.valor)):'—',rent:isRent(d.modo||d.finalidade),status:statusOf(d.estado),views:Number(s.view||0),clicks:Number(s.click||0),favorites:Number(s.favorite||0),contacts:Number(s.contact||0),img:d.foto||'',interessados:r.interessados||[]}}
+function fromPublic(x:any):Ad{return{id:String(x.id),origin:'publico',title:x.nome||'Imóvel',place:x.local||'',price:x.preco!=null?fmt(Number(x.preco)):'—',rent:isRent(x.modo),status:'Activo',views:0,clicks:0,favorites:0,contacts:0,img:x.foto||'',video:x.video||''}}
+function fromMine(r:any):Ad{const d=r.data||{},s=r.stats||{};return{id:String(r.id),origin:'me',title:d.titulo||d.nome||'Imóvel',place:d.local||'',price:(d.preco??d.valor)!=null?fmt(Number(d.preco??d.valor)):'—',rent:isRent(d.modo||d.finalidade),status:statusOf(d.estado),views:Number(s.view||0),clicks:Number(s.click||0),favorites:Number(s.favorite||0),contacts:Number(s.contact||0),img:d.foto||'',video:d.video||'',interessados:r.interessados||[]}}
 export function Account({close}:{close:()=>void,visit?:string,offer?:string,intent?:string}){
  const [tab,setTab]=useState(0),[ads,setAds]=useState<Ad[]>([]),[modal,setModal]=useState(''),[sel,setSel]=useState(-1),[filter,setFilter]=useState('Todos'),[seen,setSeen]=useState(false)
  const [name,setName]=useState(ABEL_NAME),[email,setEmail]=useState(ABEL_EMAIL),[payments,setPayments]=useState<any[]>([]),[loaded,setLoaded]=useState(false)
- const [photo,setPhoto]=useState('')
+ const [photo,setPhoto]=useState(''),[video,setVideo]=useState('')
  const dlg=useRef<HTMLDialogElement>(null)
  const ad=ads[sel]
  useEffect(()=>{const prev=document.body.style.overflow;document.body.style.overflow='hidden';document.documentElement.style.overflow='hidden';return()=>{document.body.style.overflow=prev;document.documentElement.style.overflow=''}},[])
@@ -35,8 +36,8 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
   setAds(list);setLoaded(true)
  })();return()=>{vivo=false}},[])
  function open(m:string,i=-1){setSel(i);setModal(m)}
- function openForm(i=-1){setSel(i);setPhoto(i>=0?(ads[i]?.img||''):'');setModal(i>=0?'Editar imóvel':'Adicionar imóvel')}
- function shut(){setModal('');setSel(-1);setPhoto('')}
+ function openForm(i=-1){setSel(i);setPhoto(i>=0?(ads[i]?.img||''):'');setVideo(i>=0?(ads[i]?.video||''):'');setModal(i>=0?'Editar imóvel':'Adicionar imóvel')}
+ function shut(){setModal('');setSel(-1);setPhoto('');setVideo('')}
  const list=ads.map((a,i)=>({...a,i})).filter(a=>filter==='Todos'||a.status===filter)
  const totalViews=ads.reduce((s,a)=>s+a.views,0),totalClicks=ads.reduce((s,a)=>s+a.clicks,0),totalFavs=ads.reduce((s,a)=>s+a.favorites,0),totalContacts=ads.reduce((s,a)=>s+a.contacts,0)
  const taxa=totalViews?Math.round(totalContacts/totalViews*1000)/10:0
@@ -99,12 +100,13 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
     <button type="button" className="primary" onClick={()=>openForm(sel)}>Editar imóvel</button>
     {ad.status!=='Em revisão'&&<button type="button" className="secondary" onClick={()=>{setAds(ads.map((a,i)=>i===sel?{...a,status:a.status==='Activo'?'Pausado':'Em revisão'}:a));shut()}}>{ad.status==='Activo'?'Pausar anúncio':'Enviar para revisão'}</button>}
     <button type="button" className="secondary" onClick={removeAd}>Apagar anúncio</button>
-   </>:<form onSubmit={async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const n:Ad={id:ad?.id,origin:ad?.origin,views:ad?.views??0,clicks:ad?.clicks??0,favorites:ad?.favorites??0,contacts:ad?.contacts??0,img:photo||ad?.img||'',title:String(f.get('title')).trim(),place:String(f.get('place')).trim(),price:fmt(Number(f.get('price'))),rent:f.get('type')==='Arrendamento',status:'Em revisão',interessados:ad?.interessados};if(!ad){try{await fc.data.create('propostas',{titulo:n.title,local:n.place,preco:Number(f.get('price')),modo:n.rent?'Aluguel':'Venda',estado:'pendente',foto:n.img||undefined})}catch{}}else if(ad.origin==='me'&&ad.id){try{await fc.data.update('imoveis',ad.id,{titulo:n.title,local:n.place,preco:Number(f.get('price')),modo:n.rent?'Aluguel':'Venda',foto:n.img||undefined})}catch{}}setAds(ad?ads.map((a,i)=>i===sel?n:a):[n,...ads]);setFilter('Todos');setTab(1);shut()}}>
+   </>:<form onSubmit={async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const n:Ad={id:ad?.id,origin:ad?.origin,views:ad?.views??0,clicks:ad?.clicks??0,favorites:ad?.favorites??0,contacts:ad?.contacts??0,img:photo||ad?.img||'',video:video.trim(),title:String(f.get('title')).trim(),place:String(f.get('place')).trim(),price:fmt(Number(f.get('price'))),rent:f.get('type')==='Arrendamento',status:'Em revisão',interessados:ad?.interessados};if(!ad){try{await fc.data.create('propostas',{titulo:n.title,local:n.place,preco:Number(f.get('price')),modo:n.rent?'Aluguel':'Venda',estado:'pendente',foto:n.img||undefined,video:ytId(n.video)||undefined})}catch{}}else if(ad.origin==='me'&&ad.id){try{await fc.data.update('imoveis',ad.id,{titulo:n.title,local:n.place,preco:Number(f.get('price')),modo:n.rent?'Aluguel':'Venda',foto:n.img||undefined,video:ytId(n.video)||undefined})}catch{}}setAds(ad?ads.map((a,i)=>i===sel?n:a):[n,...ads]);setFilter('Todos');setTab(1);shut()}}>
     <label>Título<input required pattern=".*\S.*" name="title" defaultValue={ad?.title}/></label>
     <label>Localização<input required pattern=".*\S.*" name="place" defaultValue={ad?.place}/></label>
     <label>Preço em MT<input required min="1" type="number" name="price" defaultValue={ad?.price.replaceAll(' ','')}/></label>
     <label>Finalidade<select name="type" defaultValue={ad?.rent?'Arrendamento':'Venda'}><option>Venda</option><option>Arrendamento</option></select></label>
     <PhotoPicker label="Foto do imóvel" value={photo} onChange={setPhoto}/>
+    <label>Vídeo do YouTube (opcional)<input type="url" inputMode="url" name="video" placeholder="https://youtube.com/watch?v=…" value={video} onChange={e=>setVideo(e.target.value)}/><small>Carregue o vídeo na sua conta do YouTube e cole aqui o link. O vídeo fica alojado no YouTube e aparece no anúncio, sem ocupar espaço no site.</small></label>
     <button type="button" className="primary">{ad?'Guardar alterações':'Enviar para revisão'}</button>
    </form>}
    <footer>{name} · {email}</footer>
