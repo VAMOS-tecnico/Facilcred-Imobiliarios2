@@ -694,4 +694,4 @@ dialog:not(.account-dialog){border-radius:36px;max-height:calc(100dvh - 32px);ov
 @media(max-width:680px){dialog:not(.account-dialog){border-radius:28px}}
 /* Painel da conta: mesma cor de fundo do painel público (branco).
    Mantém cartões brancos com borda cinzenta e a identidade azul existente. */
-.account-dialog,.panel2,.panel-main,.panel-app{background:#fff}
+.account-dialog,.panel2,.panel-main,.panel-app,.panel-exact{background:#fff}
