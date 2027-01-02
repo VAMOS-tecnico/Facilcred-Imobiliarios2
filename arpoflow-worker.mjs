@@ -464,15 +464,19 @@ async function api(req, env, url) {
         const vis = await q(`SELECT data, created_at FROM fc_records WHERE collection='visitas' ORDER BY created_at DESC LIMIT 15`);
         const ped = await q(`SELECT data, created_at FROM fc_records WHERE collection='pedidos' ORDER BY created_at DESC LIMIT 15`);
         const gest = await q(`SELECT data FROM fc_records WHERE collection='gestao' LIMIT 500`);
+        const svcRec = await q(`SELECT data, created_at FROM fc_records WHERE collection='anuncios' ORDER BY created_at DESC LIMIT 25`);
         const jd = (r) => { try { return JSON.parse(r.data); } catch { return {}; } };
         const porEstado = {};
         for (const r of gest) { const e = jd(r).estado || '(sem estado)'; porEstado[e] = (porEstado[e] || 0) + 1; }
+        const porCategoriaSvc = {};
+        for (const r of svcRec) { const c = jd(r).categoria || 'Serviços'; porCategoriaSvc[c] = (porCategoriaSvc[c] || 0) + 1; }
         const fmt = (arr, fn) => arr.map((r) => fn(jd(r), r)).filter(Boolean).join('\n') || '(nenhum)';
         contexto = [
           `CONTAGEM GESTÃO DE IMÓVEIS POR ESTADO: ${JSON.stringify(porEstado)}`,
           `PROPOSTAS RECENTES (mais recentes primeiro):\n${fmt(props, (d, r) => `- ${String(r.created_at).slice(0, 10)} | ${d.titulo || d.nome || '(sem título)'} | estado: ${d.estado || '(sem estado)'} | ${d.local || ''} | ${d.preco ?? d.valor ?? 'sem preço'} MT`)}`,
           `VISITAS RECENTES:\n${fmt(vis, (d, r) => `- ${String(r.created_at).slice(0, 10)} | imóvel: ${d.imovelTitulo || d.titulo || d.slot_id || '(sem título)'} | estado: ${d.status || d.estado || ''} | ${d.email || ''}`)}`,
           `PEDIDOS/CONTATOS RECENTES:\n${fmt(ped, (d, r) => `- ${String(r.created_at).slice(0, 10)} | ${d.nome || ''} | assunto: ${d.assunto || ''} | imóvel: ${d.imovelTitulo || ''} | etapa: ${d.etapa || ''}`)}`,
+          `SERVICOS RECENTES (coleção anuncios, página /servicos; por categoria nos 25 recentes: ${JSON.stringify(porCategoriaSvc)}):\n${fmt(svcRec, (d, r) => `- ${String(r.created_at).slice(0, 10)} | ${d.titulo || '(sem título)'} | categoria: ${d.categoria || 'Serviços'} | estado: ${d.estado || '(sem estado)'} | ${[d.cidade, d.provincia].filter(Boolean).join(', ')}`)}`,
         ].join('\n\n');
       } else {
         const linhas = [];
@@ -480,12 +484,17 @@ async function api(req, env, url) {
         for (const r of (g.results || [])) { let d = {}; try { d = JSON.parse(r.data); } catch { continue; } if (d.tipo === 'Imóveis' && d.estado === 'Disponível') { const l = linhasImovel(d, r.id); if (l) linhas.push(l); } }
         const pr = await env.DB.prepare(`SELECT id, data FROM fc_records WHERE collection='propostas' ORDER BY created_at DESC LIMIT 500`).all().catch(() => ({ results: [] }));
         for (const r of (pr.results || [])) { let d = {}; try { d = JSON.parse(r.data); } catch { continue; } if (d.estado === 'Disponível' || d.estado === 'Aceita') { const l = linhasImovel(d, r.id); if (l) linhas.push(l); } }
-        contexto = linhas.length ? `ANÚNCIOS PUBLICADOS (${linhas.length} no total, a mostrar até 60):\n` + linhas.slice(0, 60).join('\n') : 'Não há anúncios publicados de momento.';
+        const svc = await env.DB.prepare(`SELECT id, data FROM fc_records WHERE collection='anuncios' ORDER BY created_at DESC LIMIT 500`).all().catch(() => ({ results: [] }));
+        const linhasSvc = [];
+        for (const r of (svc.results || [])) { let d = {}; try { d = JSON.parse(r.data); } catch { continue; } const st = String(d.estado || '').toLowerCase(); if (st && st !== 'aprovado') continue; const tel = String(d.telefone || '').replace(/\D/g, ''); const telTxt = tel.length >= 9 ? ' | WhatsApp +258 ' + tel.slice(-9) : ''; linhasSvc.push(`- [${r.id}] ${d.titulo || '(sem título)'} | categoria: ${d.categoria || 'Serviços'} | ${[d.cidade, d.distrito, d.provincia].filter(Boolean).join(', ')}${d.preco != null ? ' | ' + d.preco + ' MT' : ''}${d.descricao ? ' | ' + String(d.descricao).slice(0, 120) : ''}${telTxt}`); }
+        const blocoImoveis = linhas.length ? `IMOVEIS PUBLICADOS (${linhas.length} no total, a mostrar ate 60):\n` + linhas.slice(0, 60).join('\n') : 'Não há imóveis publicados de momento.';
+        const blocoSvc = linhasSvc.length ? `SERVICOS PUBLICADOS (pagina /servicos; ${linhasSvc.length} no total, a mostrar ate 40):\n` + linhasSvc.slice(0, 40).join('\n') : 'Não há anúncios de Serviços publicados de momento (página /servicos).';
+        contexto = blocoImoveis + '\n\n' + blocoSvc;
       }
     } catch { contexto = '(contexto indisponível de momento)'; }
     const system = mode === 'admin'
       ? 'És o assistente do Painel Admin da FácilCred Imobiliários (Moçambique). Respondes em português (PT-MZ), de forma breve e útil, para ajudar o proprietário na gestão. Usa APENAS os dados fornecidos abaixo; nunca inventes valores, nomes ou estados. És só de leitura: nunca digas que alteraste, apagaste ou aprovaste algo — sugere ações para o proprietário confirmar no Painel. Se a pergunta não puder ser respondida com os dados, diz isso claramente.\n\n' + contexto
-      : 'És o assistente da FácilCred Imobiliários (Moçambique). Respondes em português (PT-MZ), de forma breve e acolhedora, para ajudar visitantes a encontrar imóveis. Usa APENAS os anúncios reais fornecidos abaixo; nunca inventes imóveis, preços, locais ou contactos. Quando houver correspondências, lista-as com título, local e preço exatos como estão nos dados. Se não houver correspondência, diz que não encontrámos e sugere ajustar a pesquisa (outro local, preço ou tipo). Não prometas disponibilidade nem condições de pagamento que não estejam nos dados.\n\n' + contexto;
+      : 'És o assistente da FácilCred Imobiliários (Moçambique). Respondes em português (PT-MZ), de forma breve e acolhedora, para ajudar visitantes a encontrar imóveis E serviços (pedreiros, viaturas, eletricistas, canalização, pintores, arquitetores e vagas de emprego, na página /servicos). Usa APENAS os anúncios reais fornecidos abaixo; nunca inventes imóveis, serviços, preços, locais ou contactos. Quando houver correspondências, lista-as com título, local e preço exatos como estão nos dados; para serviços indica também a categoria e o WhatsApp quando existir nos dados. Se não houver correspondência, diz que não encontrámos e sugere ajustar a pesquisa (outro local, preço ou tipo). Não prometas disponibilidade nem condições que não estejam nos dados.\n\n' + contexto;
     let gr;
     try {
       gr = await fetch('https://api.groq.com/openai/v1/chat/completions', {
