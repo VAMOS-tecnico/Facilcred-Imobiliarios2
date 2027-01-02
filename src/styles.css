@@ -588,3 +588,7 @@ header:has(>.svc-bar) .svc-bar{gap:6px 10px;padding:10px 0}
  .panel-entry,.panel-visit{flex-direction:column;align-items:flex-start}
  .panel2-headrow h1{font-size:22px}
 }
+
+/* Botao laranja vivo como na referencia, mesmo durante o carregamento */
+.panel2 .primary:disabled{opacity:1;background:#ff7938!important;color:#101f31!important}
+.panel2-hero .primary{width:auto!important;max-width:100%}
