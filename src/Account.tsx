@@ -41,10 +41,10 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
  function open(m:string,i=-1){setSel(i);setModal(m)}
  function openForm(i=-1){setSel(i);setPhoto(i>=0?(ads[i]?.img||''):'');setVideo(i>=0?(ads[i]?.video||''):'');setModal(i>=0?'Editar imóvel':'Adicionar imóvel')}
  function shut(){setModal('');setSel(-1);setPhoto('');setVideo('');setVideoFile(null);setVideoMsg('')}
- async function uploadVideo(title:string){
+ async function uploadVideo(title:string,extra?:{local?:string;preco?:string}){
    if(!videoFile)return true
    setVideoBusy(true);setVideoMsg('A enviar o vídeo para o YouTube… pode demorar alguns minutos.')
-   try{const r=await fc.videos.upload(videoFile,title||'Anúncio FácilCred',uploadVideo._extra);setVideo(r.id);setVideoFile(null);setVideoMsg('Vídeo publicado no YouTube.');return true}
+   try{const r=await fc.videos.upload(videoFile,title||'Anúncio FácilCred',extra);setVideo(r.id);setVideoFile(null);setVideoMsg('Vídeo publicado no YouTube.');return true}
    catch(e:any){setVideoMsg(e?.message||'Falha no envio do vídeo.');return false}
    finally{setVideoBusy(false)}
   }
@@ -124,7 +124,7 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
      <input type="url" inputMode="url" name="video" placeholder="https://youtube.com/watch?v=…" value={video} onChange={e=>setVideo(e.target.value)}/>
      <small>O vídeo fica alojado no YouTube e aparece no anúncio, sem ocupar espaço no site.</small>
     </label>
-    <button type="button" className="primary" disabled={videoBusy} onClick={async e=>{const form=(e.currentTarget as HTMLElement).closest('form');if(!form)return;const fd=new FormData(form);(uploadVideo as any)._extra={local:String(fd.get('place')||''),preco:String(fd.get('price')||'')};const ok=await uploadVideo(String(fd.get('title')||''));if(ok)form.requestSubmit()}}>{videoBusy?'A enviar vídeo…':ad?'Guardar alterações':'Enviar para revisão'}</button>
+    <button type="button" className="primary" disabled={videoBusy} onClick={async e=>{const form=(e.currentTarget as HTMLElement).closest('form');if(!form)return;const fd=new FormData(form);const ok=await uploadVideo(String(fd.get('title')||''),{local:String(fd.get('place')||''),preco:String(fd.get('price')||'')});if(ok)form.requestSubmit()}}>{videoBusy?'A enviar vídeo…':ad?'Guardar alterações':'Enviar para revisão'}</button>
    </form>}
    <footer>{name} · {email}</footer>
   </dialog></div>}
