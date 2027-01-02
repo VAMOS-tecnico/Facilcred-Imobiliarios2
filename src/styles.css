@@ -418,3 +418,15 @@ header:has(>.svc-bar) .svc-bar{gap:6px 10px;padding:10px 0}
  .panel-prop img,.panel-thumb{width:72px;height:54px}
 }
 @media(max-width:400px){.panel2-nav button{font-size:10px}.panel2-brand small{display:none}}
+
+/* Correções comparação preview: tipografia sans, botão banner, logo, gráficos */
+.panel2,.panel2 button,.panel2 input,.panel2 select,.panel2 h1,.panel2 h2,.panel2 h3,.panel-stat strong{font-family:Inter,system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+.panel2-hero-text h1{font-weight:800}
+.panel2-body h1,.panel2-body h2{font-weight:750}
+.panel2-hero-text .primary{width:auto!important;max-width:100%}
+.panel2-brand{margin-left:4px}
+.panel2-brand svg{flex:none;display:block;width:34px;height:36px}
+.panel2-top{overflow:visible}
+.panel-stat small{max-width:64%}
+.panel-chart{opacity:.85}
+.panel2-nav button.on{color:#c64b0b;font-weight:700}
