@@ -430,3 +430,4 @@ header:has(>.svc-bar) .svc-bar{gap:6px 10px;padding:10px 0}
 .panel-stat small{max-width:64%}
 .panel-chart{opacity:.85}
 .panel2-nav button.on{color:#c64b0b;font-weight:700}
+.panel2-brand svg{display:block;flex:none}
