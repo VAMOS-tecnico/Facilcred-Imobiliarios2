@@ -84,10 +84,10 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
      const stream=(cv as any).captureStream(30) as MediaStream
      let dest:any=null
      try{const AC=(window as any).AudioContext||(window as any).webkitAudioContext;if(AC){actx=new AC();dest=actx.createMediaStreamDestination();try{await actx.resume()}catch{}
-       // som original do vídeo entra no stream gravado (sem sair nas colunas)
-       try{const src=actx.createMediaElementSource(vid);const g0=actx.createGain();g0.gain.value=1;src.connect(g0);g0.connect(dest)}catch{try{const vs=(vid as any).captureStream?(vid as any).captureStream():(vid as any).mozCaptureStream?.();vs?.getAudioTracks().forEach((tr:any)=>stream.addTrack(tr))}catch{}}
-       // música de fundo suave por cima
-       const master=actx.createGain();master.gain.value=.22;const filt=actx.createBiquadFilter();filt.type='lowpass';filt.frequency.value=1900;master.connect(filt);filt.connect(dest)
+      // som original do vídeo entra no stream gravado (sem sair nas colunas)
+      try{const src=actx.createMediaElementSource(vid);const g0=actx.createGain();g0.gain.value=.35;src.connect(g0);g0.connect(dest)}catch{try{const vs=(vid as any).captureStream?(vid as any).captureStream():(vid as any).mozCaptureStream?.();vs?.getAudioTracks().forEach((tr:any)=>stream.addTrack(tr))}catch{}}
+      // música de fundo suave por cima
+      const master=actx.createGain();master.gain.value=.5;const filt=actx.createBiquadFilter();filt.type='lowpass';filt.frequency.value=1900;master.connect(filt);filt.connect(dest)
        const t0=actx.currentTime+.05;const chords=[[261.63,329.63,392,523.25],[220,261.63,329.63,440],[174.61,220,261.63,349.23],[196,246.94,293.66,392]];let ci=0
        for(let st=t0;st<t0+dur;st+=1.5,ci++){const ch=chords[ci%4];ch.forEach((fr:number,fi:number)=>{const o=actx.createOscillator();o.type=fi===3?'sine':'triangle';o.frequency.value=fr;const g=actx.createGain();const pk=fi===3?.1:.07;g.gain.setValueAtTime(0,st);g.gain.linearRampToValueAtTime(pk,st+.25);g.gain.setValueAtTime(pk,st+1.1);g.gain.linearRampToValueAtTime(0,st+1.5);o.connect(g);g.connect(master);o.start(st);o.stop(st+1.55);anodes.push(o)})}
        const mel=[523.25,659.25,783.99,659.25,587.33,739.99,880,739.99,698.46,880,1046.5,880,783.99,987.77,1174.66,987.77];let mi=0
