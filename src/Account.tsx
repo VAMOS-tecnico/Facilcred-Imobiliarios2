@@ -1,30 +1,53 @@
 import {useState,useRef,useEffect} from 'react'
 import {House,LayoutDashboard,Building2,CalendarDays,CreditCard,Bell,ChevronDown,Plus,Eye,MousePointerClick,Phone,MapPin,Ellipsis,ArrowRight,ArrowUpRight,X} from 'lucide-react'
+import {fc} from './fc-api'
 const tabs=['Visão geral','Anúncios','Agenda','Pagamentos']
 const icons=[LayoutDashboard,Building2,CalendarDays,CreditCard]
-type Ad={title:string,place:string,price:string,rent:boolean,status:string,views:number,contacts:number,img:string}
-const initial:Ad[]=[
- {title:'Moradia T4 com piscina',place:'Costa do Sol, Maputo',price:'18 500 000',rent:false,status:'Activo',views:1248,contacts:24,img:'/assets/ref-url-d49f67014ff0e47c76bda112f683cc663f7aac9a175157077f38ba2054804080.webp'},
- {title:'Apartamento T3 moderno',place:'Polana Cimento, Maputo',price:'85 000',rent:true,status:'Activo',views:986,contacts:17,img:'/assets/ref-url-56c1e5e89418982f9e0ab844a60848f55f051a2dadd5c298cb1cc68d7ed9c8e9.webp'},
- {title:'Vivenda T5 de luxo',place:'Sommerschield, Maputo',price:'26 000 000',rent:false,status:'Em revisão',views:0,contacts:0,img:'/assets/ref-url-e2aa5eb59107e99c074364ab3ca1eede7981e8979b2c572e193ae506757d16bb.webp'},
-]
+const ADMIN_FEED='https://facilcred-painel-imobiliario.contacto-negobotmoz.workers.dev/api/public/imoveis'
+const ABEL_NAME='Abel Silva Francisco'
+const ABEL_EMAIL='agenciaabelastbusiness@gmail.com'
+type Ad={id?:string,origin?:string,title:string,place:string,price:string,rent:boolean,status:string,views:number,clicks:number,favorites:number,contacts:number,img:string,interessados?:any[]}
 const fmt=(n:number)=>n.toLocaleString('en-US').replaceAll(',',' ')
 const chartColors=['#ef671e','#347ce6','#8854dc','#0a9977']
 const chartLines=['0,32 14,32 23,23 44,23 54,15 75,15 88,5 104,5','0,34 12,27 20,30 36,16 49,23 61,12 74,16 92,3 104,7','0,34 14,25 28,30 43,17 55,22 70,8 84,15 104,3','0,34 12,29 24,31 40,18 52,23 65,17 77,20 92,7 104,3']
 const statIcons=[House,Eye,MousePointerClick,Phone]
 const statLabels=['Meus anúncios','Visualizações','Cliques','Contactos']
+const isRent=(m:any)=>/alug|arrend/i.test(String(m||''))
+const statusOf=(e:any)=>!e||e==='Disponível'||e==='Activo'?'Activo':/paus/i.test(e)?'Pausado':'Em revisão'
+function fromPublic(x:any):Ad{return{id:String(x.id),origin:'publico',title:x.nome||'Imóvel',place:x.local||'',price:x.preco!=null?fmt(Number(x.preco)):'—',rent:isRent(x.modo),status:'Activo',views:0,clicks:0,favorites:0,contacts:0,img:x.foto||''}}
+function fromMine(r:any):Ad{const d=r.data||{},s=r.stats||{};return{id:String(r.id),origin:'me',title:d.titulo||d.nome||'Imóvel',place:d.local||'',price:(d.preco??d.valor)!=null?fmt(Number(d.preco??d.valor)):'—',rent:isRent(d.modo||d.finalidade),status:statusOf(d.estado),views:Number(s.view||0),clicks:Number(s.click||0),favorites:Number(s.favorite||0),contacts:Number(s.contact||0),img:d.foto||'',interessados:r.interessados||[]}}
 export function Account({close}:{close:()=>void,visit?:string,offer?:string,intent?:string}){
- const [tab,setTab]=useState(0),[ads,setAds]=useState<Ad[]>(initial),[modal,setModal]=useState(''),[sel,setSel]=useState(-1),[filter,setFilter]=useState('Todos'),[seen,setSeen]=useState(false)
+ const [tab,setTab]=useState(0),[ads,setAds]=useState<Ad[]>([]),[modal,setModal]=useState(''),[sel,setSel]=useState(-1),[filter,setFilter]=useState('Todos'),[seen,setSeen]=useState(false)
+ const [name,setName]=useState(ABEL_NAME),[email,setEmail]=useState(ABEL_EMAIL),[payments,setPayments]=useState<any[]>([]),[loaded,setLoaded]=useState(false)
  const dlg=useRef<HTMLDialogElement>(null)
  const ad=ads[sel]
  useEffect(()=>{const prev=document.body.style.overflow;document.body.style.overflow='hidden';document.documentElement.style.overflow='hidden';return()=>{document.body.style.overflow=prev;document.documentElement.style.overflow=''}},[])
+ useEffect(()=>{let vivo=true;(async()=>{
+  let mine:Ad[]=[],visitor:any=null
+  try{const s=await fc.auth.session();visitor=s?.visitor||null;if(visitor){if(visitor.name)setName(visitor.name);if(visitor.email)setEmail(visitor.email)}}catch{}
+  if(visitor){try{const r=await fc.me.imoveis();mine=((r as any).records||[]).map(fromMine)}catch{}
+   try{const p=await fc.payments.mine();if(vivo)setPayments((p as any).pagamentos||[])}catch{}}
+  let list=mine
+  if(!list.length){try{const r=await fetch(ADMIN_FEED,{headers:{accept:'application/json'}});const payload=await r.json();if(Array.isArray(payload.items))list=payload.items.map(fromPublic)}catch{}}
+  if(!vivo)return
+  setAds(list);setLoaded(true)
+ })();return()=>{vivo=false}},[])
  function open(m:string,i=-1){setSel(i);setModal(m)}
  function shut(){setModal('');setSel(-1)}
  const list=ads.map((a,i)=>({...a,i})).filter(a=>filter==='Todos'||a.status===filter)
+ const totalViews=ads.reduce((s,a)=>s+a.views,0),totalClicks=ads.reduce((s,a)=>s+a.clicks,0),totalFavs=ads.reduce((s,a)=>s+a.favorites,0),totalContacts=ads.reduce((s,a)=>s+a.contacts,0)
+ const taxa=totalViews?Math.round(totalContacts/totalViews*1000)/10:0
  const statsValues:[string|number,string][]=[
   [ads.length,ads.filter(a=>a.status==='Activo').length+' activos'],
-  ['2 234','18,6%'],[318,'12,4%'],[41,'7,9%'],
+  [fmt(totalViews),totalClicks+' cliques'],[totalClicks,totalFavs+' favoritos'],[totalContacts,totalViews?taxa.toString().replace('.',',')+'% de contactos':'sem visualizações registadas'],
  ]
+ const initials=name.trim().split(/\s+/).slice(0,2).map(w=>w[0]?.toUpperCase()).join('')||'AS'
+ const firstName=name.trim().split(/\s+/)[0]||'Abel'
+ const allInteressados=ads.flatMap(a=>(a.interessados||[]).map((it:any)=>({...it,imovel:a.title})))
+ const payLabel=(k:string)=>({proprietario:'Proprietário',agente:'Agente',imobiliaria:'Imobiliária',premium:'Premium',destaque7:'Destaque 7 dias',destaque30:'Destaque 30 dias',gratuito:'Gratuito'} as any)[k]||k
+ const payStatus=(s:string)=>s==='paid'||s==='active'?'Confirmado':s==='failed'?'Falhou':'Pendente'
+ const payDate=(p:any)=>{const d=new Date(p.paid_at||p.created_at);return isNaN(d.getTime())?'':d.toLocaleDateString('pt-PT',{day:'2-digit',month:'short',year:'numeric'})}
+ async function removeAd(){if(!ad)return;const id=ad.id,origin=ad.origin;setAds(ads.filter((_,i)=>i!==sel));shut();if(origin==='me'&&id){try{await fc.data.remove('imoveis',id)}catch{try{await fc.data.remove('propostas',id)}catch{}}}}
  return <div className="panel-exact" role="dialog" aria-modal="true" aria-label="Minha conta">
   <button type="button" className="panel-exact-close" aria-label="Fechar" onClick={close}><X/></button>
   <header><div className="bar">
@@ -32,12 +55,12 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
    <nav>{icons.map((Icon,i)=><button key={i} type="button" className={tab===i?'on':''} onClick={()=>setTab(i)}><Icon/>{tabs[i]}</button>)}</nav>
    <div className="account">
     <button type="button" aria-label="Notificações" className={seen?'':'dot'} onClick={()=>{setSeen(true);open('Notificações')}}><Bell size={21}/></button>
-    <button type="button" aria-label="Minha conta" onClick={()=>open('Minha conta')}><b>MC</b><span>Mariana Costa<small>Plano gratuito</small></span><ChevronDown size={16}/></button>
+    <button type="button" aria-label="Minha conta" onClick={()=>open('Minha conta')}><b>{initials}</b><span>{name}<small>Plano gratuito</small></span><ChevronDown size={16}/></button>
    </div>
   </div></header>
   <main>
    {tab===0?<>
-    <section><h1>Olá, Mariana!</h1><p>Acompanhe o desempenho dos seus anúncios.</p><button type="button" className="primary" onClick={()=>open('Adicionar imóvel')}><Plus/>Adicionar imóvel</button></section>
+    <section><h1>Olá, {firstName}!</h1><p>Acompanhe o desempenho dos seus anúncios.</p><button type="button" className="primary" onClick={()=>open('Adicionar imóvel')}><Plus/>Adicionar imóvel</button></section>
     <div className="stats">{statIcons.map((Icon,i)=>{const c=chartColors[i];return <article key={i}><div><i style={{background:c+'17',color:c}}><Icon size={20}/></i>{statLabels[i]}</div><strong>{statsValues[i][0]}</strong><small>{i>0&&<><ArrowUpRight size={15}/>{statsValues[i][1]} </>}{i===0&&statsValues[0][1]}</small><svg className="chart" viewBox="0 0 105 44" aria-hidden="true"><defs><linearGradient id={'c'+i} x2="0" y2="1"><stop stopColor={c} stopOpacity=".24"/><stop offset="1" stopColor={c} stopOpacity="0"/></linearGradient></defs><polygon points={'0,44 '+chartLines[i]+' 104,44'} fill={'url(#c'+i+')'}/><polyline points={chartLines[i]} stroke={c} strokeWidth="2.3" strokeLinejoin="round" fill="none"/></svg></article>})}</div>
    </>:<div className="heading"><h1>{tabs[tab]}</h1>{tab===1&&<button type="button" className="primary" onClick={()=>open('Adicionar imóvel')}><Plus/>Adicionar imóvel</button>}</div>}
    <div className="panel">
@@ -52,33 +75,35 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
       <span className="count"><Phone/>{a.contacts}</span>
       <button type="button" className="more" aria-label={'Gerir '+a.title} onClick={()=>open('Gerir anúncio',a.i)}><Ellipsis/></button>
      </div>)}
-     {!list.length&&<p className="entry">Nenhum anúncio neste estado.</p>}
+     {!loaded&&<p className="entry">A carregar os seus anúncios…</p>}
+     {loaded&&!list.length&&<p className="entry">Nenhum anúncio neste estado.</p>}
     </>:tab===2?<>
      <h2 className="top">Próximas visitas</h2>
-     {['04 Jan 2027 · 10h00','06 Jan 2027 · 14h30'].map((d,i)=><div className="entry" key={d}><CalendarDays/>{d}<b>{initial[i].title}</b></div>)}
+     {allInteressados.length?allInteressados.slice(0,10).map((it:any,i:number)=><div className="entry" key={i}><CalendarDays/>{it.quando?new Date(it.quando).toLocaleDateString('pt-PT',{day:'2-digit',month:'short',year:'numeric'}):''} · {it.nome||'Interessado'}<b>{it.imovel}</b></div>):<p className="entry">Sem visitas agendadas.</p>}
     </>:<>
      <h2 className="top">Histórico de pagamentos</h2>
-     {['Confirmado','Pendente','Falhou'].map((s,i)=><div className="entry" key={s}><span>{[28,26,20][i]} Dez 2026 </span><b>Destaque · 250 MT</b><span className={'badge '+(['green','','red'][i])}>{s}</span></div>)}
+     {payments.length?payments.map((p:any,i:number)=>{const s=payStatus(p.status);return <div className="entry" key={p.id||i}><span>{payDate(p)} </span><b>{payLabel(p.plan_key)} · {fmt(Number(p.amount||0))} MT</b><span className={'badge '+(s==='Confirmado'?'green':s==='Falhou'?'red':'')}>{s}</span></div>}):<p className="entry">Sem pagamentos registados.</p>}
     </>}
    </div>
-   <footer>Demonstração com dados fictícios {tab===0?'· Variações dos últimos 30 dias face aos 30 dias anteriores':''}</footer>
+   <footer>Meus anúncios no site público{tab===0?' · Todos os anúncios publicados são seus':''}</footer>
   </main>
   {modal&&<div className="panel-exact-backdrop" onClick={shut}><dialog ref={dlg} open onClick={e=>e.stopPropagation()}>
    <div className="heading"><h2>{modal}</h2><button type="button" aria-label="Fechar" onClick={shut}><X/></button></div>
-   {modal==='Minha conta'?<p>Mariana Costa · Plano gratuito</p>
-   :modal==='Notificações'?<p>Visita agendada para 04 Jan às 10h00 na moradia T4 com piscina.</p>
+   {modal==='Minha conta'?<p>{name} · Plano gratuito<br/>{email}</p>
+   :modal==='Notificações'?<p>{allInteressados.length?`Novo interessado: ${allInteressados[0].nome||''} — ${allInteressados[0].imovel}`:'Sem notificações novas.'}</p>
    :modal==='Gerir anúncio'&&ad?<>
-    <h3>{ad.title}</h3><p>{ad.place} · {ad.status}</p>
+    <h3>{ad.title}</h3><p>{ad.place} · {ad.status}{ad.interessados?.length?` · ${ad.interessados.length} interessados`:''}</p>
     <button type="button" className="primary" onClick={()=>setModal('Editar imóvel')}>Editar imóvel</button>
     {ad.status!=='Em revisão'&&<button type="button" className="secondary" onClick={()=>{setAds(ads.map((a,i)=>i===sel?{...a,status:a.status==='Activo'?'Pausado':'Em revisão'}:a));shut()}}>{ad.status==='Activo'?'Pausar anúncio':'Enviar para revisão'}</button>}
-   </>:<form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);const n:Ad={views:ad?.views??0,contacts:ad?.contacts??0,img:ad?.img??'',title:String(f.get('title')).trim(),place:String(f.get('place')).trim(),price:fmt(Number(f.get('price'))),rent:f.get('type')==='Arrendamento',status:'Em revisão'};setAds(ad?ads.map((a,i)=>i===sel?n:a):[n,...ads]);setFilter('Todos');setTab(1);shut()}}>
+    <button type="button" className="secondary" onClick={removeAd}>Apagar anúncio</button>
+   </>:<form onSubmit={async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const n:Ad={id:ad?.id,origin:ad?.origin,views:ad?.views??0,clicks:ad?.clicks??0,favorites:ad?.favorites??0,contacts:ad?.contacts??0,img:ad?.img??'',title:String(f.get('title')).trim(),place:String(f.get('place')).trim(),price:fmt(Number(f.get('price'))),rent:f.get('type')==='Arrendamento',status:'Em revisão',interessados:ad?.interessados};if(!ad){try{await fc.data.create('propostas',{titulo:n.title,local:n.place,preco:Number(f.get('price')),modo:n.rent?'Aluguel':'Venda',estado:'pendente'})}catch{}}else if(ad.origin==='me'&&ad.id){try{await fc.data.update('imoveis',ad.id,{titulo:n.title,local:n.place,preco:Number(f.get('price')),modo:n.rent?'Aluguel':'Venda'})}catch{}}setAds(ad?ads.map((a,i)=>i===sel?n:a):[n,...ads]);setFilter('Todos');setTab(1);shut()}}>
     <label>Título<input required pattern=".*\S.*" name="title" defaultValue={ad?.title}/></label>
     <label>Localização<input required pattern=".*\S.*" name="place" defaultValue={ad?.place}/></label>
     <label>Preço em MT<input required min="1" type="number" name="price" defaultValue={ad?.price.replaceAll(' ','')}/></label>
     <label>Finalidade<select name="type" defaultValue={ad?.rent?'Arrendamento':'Venda'}><option>Venda</option><option>Arrendamento</option></select></label>
-    <button type="button" className="primary">Simular envio para revisão</button>
+    <button type="button" className="primary">{ad?'Guardar alterações':'Enviar para revisão'}</button>
    </form>}
-   <footer>Simulação local · As alterações desaparecem ao recarregar.</footer>
+   <footer>{name} · {email}</footer>
   </dialog></div>}
  </div>
 }
