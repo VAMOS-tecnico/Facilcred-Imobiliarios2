@@ -53,6 +53,7 @@ function musicaDoAnuncio(seedText:string){
 export function Account({close}:{close:()=>void,visit?:string,offer?:string,intent?:string}){
  const [tab,setTab]=useState(0),[ads,setAds]=useState<Ad[]>([]),[modal,setModal]=useState(''),[sel,setSel]=useState(-1),[filter,setFilter]=useState('Todos'),[seen,setSeen]=useState(false)
  const [name,setName]=useState(ABEL_NAME),[email,setEmail]=useState(ABEL_EMAIL),[payments,setPayments]=useState<any[]>([]),[loaded,setLoaded]=useState(false)
+ const [notifs,setNotifs]=useState<any[]>([]),[notifNaoLidas,setNotifNaoLidas]=useState(0)
  const [photo,setPhoto]=useState(''),[video,setVideo]=useState('')
  const [videoFile,setVideoFile]=useState<File|null>(null),[videoBusy,setVideoBusy]=useState(false),[videoMsg,setVideoMsg]=useState(''),[bgMusic,setBgMusic]=useState(true)
  const [eqMusic,setEqMusic]=useState(50),[eqOrig,setEqOrig]=useState(35),[eqBass,setEqBass]=useState(0),[eqMid,setEqMid]=useState(0),[eqTreble,setEqTreble]=useState(0),[eqShow,setEqShow]=useState(false)
@@ -66,6 +67,7 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
   try{const s=await fc.auth.session();visitor=s?.visitor||null;if(visitor){if(visitor.name)setName(visitor.name);if(visitor.email)setEmail(visitor.email)}}catch{}
   if(visitor){try{const r=await fc.me.imoveis();mine=((r as any).records||[]).map(fromMine)}catch{}
    try{const p=await fc.payments.mine();if(vivo)setPayments((p as any).pagamentos||[])}catch{}}
+  if(visitor){try{const n=await fc.notifications.mine();if(vivo){setNotifs((n as any).notificacoes||[]);setNotifNaoLidas(Number((n as any).naoLidas||0))}}catch{}}
   let list=mine
   if(!list.length||visitor?.email===ABEL_EMAIL){try{const r=await fetch(ADMIN_FEED,{headers:{accept:'application/json'}});const payload=await r.json();if(Array.isArray(payload.items)){const pub=payload.items.map(fromPublic).map((a:any)=>visitor?.email===ABEL_EMAIL?{...a,origin:'me',col:'gestao'}:a);const ids=new Set(list.map(a=>String(a.id)));list=[...list,...pub.filter((a:any)=>!ids.has(String(a.id)))]}}catch{}}
   if(!list.length&&visitor?.email===ABEL_EMAIL){try{const r=await fetch('/api/public/imoveis',{headers:{accept:'application/json'}});const payload=await r.json();if(Array.isArray(payload.items)){const pub=payload.items.map(fromPublic).map((a:any)=>({...a,origin:'me',col:'gestao'}));const ids=new Set(list.map(a=>String(a.id)));list=[...list,...pub.filter((a:any)=>!ids.has(String(a.id)))]}}catch{}}
@@ -174,7 +176,7 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
    <button type="button" className="brand" onClick={()=>setTab(0)}><House size={39} strokeWidth={2.5}/><span>Fácilcred<small>Imobiliários</small></span></button>
    <nav>{icons.map((Icon,i)=><button key={i} type="button" className={tab===i?'on':''} onClick={()=>setTab(i)}><Icon/>{tabs[i]}</button>)}</nav>
    <div className="account">
-    <button type="button" aria-label="Notificações" className={seen?'':'dot'} onClick={()=>{setSeen(true);open('Notificações')}}><Bell size={21}/></button>
+    <button type="button" aria-label="Notificações" className={seen&&!notifNaoLidas?'':'dot'} onClick={async()=>{setSeen(true);open('Notificações');if(notifNaoLidas){setNotifNaoLidas(0);setNotifs(ns=>ns.map(n=>({...n,read_at:new Date().toISOString()})));try{await fc.notifications.markRead()}catch{}}}}><Bell size={21}/>{notifNaoLidas>0&&<b>{notifNaoLidas}</b>}</button>
     <button type="button" aria-label="Minha conta" onClick={()=>open('Minha conta')}><b>{initials}</b><span>{name}<small>Plano gratuito</small></span><ChevronDown size={16}/></button>
    </div>
   </div></header>
@@ -202,7 +204,7 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
      {allInteressados.length?allInteressados.slice(0,10).map((it:any,i:number)=><div className="entry" key={i}><CalendarDays/>{it.quando?new Date(it.quando).toLocaleDateString('pt-PT',{day:'2-digit',month:'short',year:'numeric'}):''} · {it.nome||'Interessado'}<b>{it.imovel}</b></div>):<p className="entry">Sem visitas agendadas.</p>}
     </>:<>
      <h2 className="top">Histórico de pagamentos</h2>
-     {payments.length?payments.map((p:any,i:number)=>{const s=payStatus(p.status);return <div className="entry" key={p.id||i}><span>{payDate(p)} </span><b>{payLabel(p.plan_key)} · {fmt(Number(p.amount||0))} MT</b><span className={'badge '+(s==='Confirmado'?'green':s==='Falhou'?'red':'')}>{s}</span></div>}):<p className="entry">Sem pagamentos registados.</p>}
+     {payments.length?payments.map((p:any,i:number)=>{const s=payStatus(p.status);return <div className="entry" key={p.id||i}><span>{payDate(p)} </span><b>{payLabel(p.plan_key)} · {fmt(Number(p.amount||0))} MT</b><span className={'badge '+(s==='Confirmado'?'green':s==='Falhou'?'red':'')}>{s}</span>{s==='Confirmado'&&p.id&&<a className="secondary fc-fatura-btn" href={fc.payments.faturaUrl(p.id)} download>Baixar fatura proforma (PDF)</a>}</div>}):<p className="entry">Sem pagamentos registados.</p>}
     </>}
    </div>
    <footer>Meus anúncios no site público{tab===0?' · Todos os anúncios publicados são seus':''}</footer>
@@ -210,7 +212,7 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
   {modal&&<div className="panel-exact-backdrop" onClick={shut}><dialog ref={dlg} open onClick={e=>e.stopPropagation()}>
    <div className="heading"><h2>{modal}</h2><button type="button" aria-label="Fechar" onClick={shut}><X/></button></div>
    {modal==='Minha conta'?<p>{name} · Plano gratuito<br/>{email}</p>
-   :modal==='Notificações'?<p>{allInteressados.length?`Novo interessado: ${allInteressados[0].nome||''} — ${allInteressados[0].imovel}`:'Sem notificações novas.'}</p>
+   :modal==='Notificações'?<div>{notifs.length?notifs.map((n:any,i:number)=><p key={n.id||i}><b>{n.title}</b>{n.body?<> — {n.body}</>:null}<br/><small>{n.created_at?new Date(n.created_at).toLocaleDateString('pt-PT',{day:'2-digit',month:'short',year:'numeric'}):''}</small></p>):<p>Sem notificações.</p>}{allInteressados.length?<p>Novo interessado: {allInteressados[0].nome||''} — {allInteressados[0].imovel}</p>:null}</div>
    :modal==='Gerir anúncio'&&ad?<>
     <h3>{ad.title}</h3><p>{ad.place} · {ad.status}{ad.interessados?.length?` · ${ad.interessados.length} interessados`:''}</p>
     <button type="button" className="primary" onClick={()=>openForm(sel)}>Editar imóvel</button>

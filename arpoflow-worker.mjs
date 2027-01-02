@@ -12,6 +12,55 @@ async function hashPass(pass, salt) {
 }
 const json = (obj, status = 200, headers = {}) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...headers } });
 const err = (m, s = 400) => json({ error: m }, s);
+// ---- Fatura proforma (PDF gerado no servidor, sem bibliotecas) ----
+const FC_EMPRESA = 'FACILCRED IMOBILIARIOS, SU, LDA';
+const FC_MORADA = 'Bairro da Liberdade, Chimoio, Provincia de Manica, Mocambique';
+const FC_EMAIL = 'facilcred.servicosimobiliarios@gmail.com';
+const FC_NUIT = '401947639';
+const fcMetodo = (m) => ({ mpesa: 'M-Pesa', emola: 'e-Mola', mkesh: 'mKesh' }[String(m || '').toLowerCase()] || String(m || '-'));
+function pdfBytes(s) { const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) & 255; return b; }
+function pdfEsc(s) { return String(s ?? '').replace(/—/g, '-').replace(/·/g, '.').replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)').split('').map((c) => c.charCodeAt(0) > 255 ? '?' : c).join(''); }
+function faturaProformaPdf(pag, clienteNome) {
+  const numero = 'FP-' + String(pag.reference || pag.id || '').toUpperCase();
+  const dataEmissao = new Date(pag.paid_at || pag.created_at || Date.now());
+  const validade = new Date(dataEmissao.getTime() + 30 * 864e5);
+  const fmtData = (d) => { const p = (n) => String(n).padStart(2, '0'); return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}`; };
+  const valor = `${Number(pag.amount || 0).toLocaleString('en-US').replaceAll(',', ' ')} MT`;
+  const linhas = [
+    [22, FC_EMPRESA, 1], [16, FC_MORADA, 0], [16, 'NUIT: ' + FC_NUIT, 0], [16, 'Email: ' + FC_EMAIL, 0], [16, 'Site: app-arpoflow.accurate-breath.workers.dev', 0],
+    [26, 'FATURA PROFORMA', 1], [16, 'Documento proforma - nao substitui fatura fiscal/recibo.', 0],
+    [16, 'Numero: ' + numero, 0], [16, 'Data de emissao: ' + fmtData(dataEmissao), 0], [16, 'Validade: ' + fmtData(validade), 0],
+    [26, 'Cliente', 1], [16, 'Nome: ' + (clienteNome || pag.email || '-'), 0], [16, 'Email: ' + (pag.email || '-'), 0],
+    [26, 'Servico', 1], [16, 'Plano: ' + (pag.plan_label || pag.plan_key || '-'), 0], [16, 'Metodo de pagamento: ' + fcMetodo(pag.method), 0],
+    [16, 'Referencia: ' + (pag.reference || '-'), 0], [16, 'Referencia PaySuite: ' + (pag.paysuite_id || '-'), 0],
+    [26, 'Valor total: ' + valor, 1], [16, 'Estado: Pago (' + fmtData(dataEmissao) + ')', 0],
+    [26, 'Notas', 1],
+    [16, 'Esta fatura proforma confirma o pagamento do plano acima.', 0],
+    [16, 'O plano e ativado automaticamente apos a confirmacao do pagamento.', 0],
+    [16, 'Guarde este documento como comprovativo da sua compra.', 0],
+  ];
+  let y = 800; let content = '';
+  for (const [sz, texto, bold] of linhas) { y -= sz === 26 ? 34 : 24; content += `BT /${bold ? 'F2' : 'F1'} ${sz} Tf 50 ${y} Td (${pdfEsc(texto)}) Tj ET\n`; }
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>',
+    `<< /Length ${content.length} >>\nstream\n${content}endstream`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
+  ];
+  let pdf = '%PDF-1.4\n'; const offsets = [0];
+  objects.forEach((obj, i) => { offsets.push(pdf.length); pdf += `${i + 1} 0 obj\n${obj}\nendobj\n`; });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objects.length; i++) pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return pdfBytes(pdf);
+}
+function b64Bytes(bytes) { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); }
+async function fcNotificar(env, email, type, title, body, link) {
+  try { await env.DB.prepare(`INSERT INTO fc_notifications (id,email,type,title,body,link,created_at) VALUES (?,?,?,?,?,?,?)`).bind(crypto.randomUUID(), email, type, title, body || '', link || null, new Date().toISOString()).run(); } catch {}
+}
 async function ensure(db) {
   await db.batch([
     db.prepare(`CREATE TABLE IF NOT EXISTS fc_users (email TEXT PRIMARY KEY, pass TEXT NOT NULL, salt TEXT NOT NULL, name TEXT, created_at TEXT NOT NULL)`),
@@ -25,6 +74,8 @@ async function ensure(db) {
     db.prepare(`CREATE TABLE IF NOT EXISTS fc_payments (id TEXT PRIMARY KEY, email TEXT NOT NULL, plan_key TEXT NOT NULL, amount INTEGER NOT NULL, method TEXT NOT NULL DEFAULT 'mpesa', status TEXT NOT NULL DEFAULT 'pending', paysuite_id TEXT, reference TEXT NOT NULL UNIQUE, checkout_url TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, paid_at TEXT)`),
     db.prepare(`CREATE INDEX IF NOT EXISTS fc_payments_email_idx ON fc_payments (email, created_at)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS fc_subscriptions (email TEXT PRIMARY KEY, plan_key TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active', current_period_end TEXT, updated_at TEXT NOT NULL)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS fc_notifications (id TEXT PRIMARY KEY, email TEXT NOT NULL, type TEXT NOT NULL DEFAULT 'info', title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', link TEXT, read_at TEXT, created_at TEXT NOT NULL)`),
+    db.prepare(`CREATE INDEX IF NOT EXISTS fc_notifications_email_idx ON fc_notifications (email, created_at)`),
   ]);
 }
 function cookieToken(req) {
@@ -195,12 +246,14 @@ async function api(req, env, url) {
   if (p === '/api/auth/session') return json({ visitor: user ? { id: user.id, email: user.email, name: user.name } : null });
   // ---- Recuperação de palavra-passe (código de 6 dígitos, 15 min) ----
   // Envio genérico de e-mail via Resend (avisos). Nunca lança: devolve true/false.
-  const sendMail = async (to, subject, text) => {
+  const sendMail = async (to, subject, text, attachments) => {
     const key = env.RESEND_API_KEY || '';
     if (!key || !to) return false;
     try {
       const from = env.MAIL_FROM || 'FácilCred <onboarding@resend.dev>';
-      const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify({ from, to: Array.isArray(to) ? to : [to], subject, text }) });
+      const payload = { from, to: Array.isArray(to) ? to : [to], subject, text };
+      if (Array.isArray(attachments) && attachments.length) payload.attachments = attachments;
+      const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify(payload) });
       return r.ok;
     } catch { return false; }
   };
@@ -611,6 +664,19 @@ async function api(req, env, url) {
       await env.DB.prepare(`INSERT INTO fc_subscriptions (email,plan_key,status,current_period_end,updated_at) VALUES (?,?, 'active', ?, ?) ON CONFLICT(email) DO UPDATE SET plan_key=excluded.plan_key,status='active',current_period_end=excluded.current_period_end,updated_at=excluded.updated_at`).bind(payment.email, payment.plan_key, end, now.toISOString()).run();
     }
     await env.DB.prepare(`UPDATE fc_payments SET status='paid', paid_at=?, updated_at=? WHERE id=? AND status!='paid'`).bind(now.toISOString(), now.toISOString(), payment.id).run();
+    // Notificacao na conta + email com a fatura proforma em anexo (so na 1a confirmacao)
+    if (payment.status !== 'paid') {
+      const pago = { ...payment, paid_at: now.toISOString(), plan_label: PLAN_LABELS[payment.plan_key] || payment.plan_key };
+      const cliente = await env.DB.prepare(`SELECT name FROM fc_users WHERE email=?`).bind(payment.email).first().catch(() => null);
+      const nomeCliente = cliente?.name || payment.email;
+      const numero = 'FP-' + String(payment.reference || payment.id || '').toUpperCase();
+      await fcNotificar(env, payment.email, 'pagamento', 'Pagamento confirmado - fatura proforma disponivel', `${PLAN_LABELS[payment.plan_key] || payment.plan_key} - ${Number(payment.amount || 0)} MT. Fatura ${numero} disponivel em Minha conta > Pagamentos.`, '/conta?tab=pagamentos');
+      try {
+        const pdf = faturaProformaPdf(pago, nomeCliente);
+        const valorTxt = `${Number(payment.amount || 0).toLocaleString('en-US').replaceAll(',', ' ')} MT`;
+        await sendMail(payment.email, `Pagamento confirmado - Fatura proforma ${numero} - FacilCred`, `Ola ${nomeCliente},\n\nO seu pagamento foi confirmado e o seu plano ja esta ativo.\n\nPlano: ${PLAN_LABELS[payment.plan_key] || payment.plan_key}\nValor: ${valorTxt}\nMetodo: ${fcMetodo(payment.method)}\nReferencia: ${payment.reference}\n\nA fatura proforma ${numero} segue em anexo (PDF) e tambem pode ser baixada em Minha conta > Pagamentos no site.\n\nObrigado pela confianca.\nFacilCred Imobiliarios\n${FC_MORADA}\n${FC_EMAIL}`, [{ filename: `fatura-proforma-${numero}.pdf`, content: b64Bytes(pdf) }]);
+      } catch {}
+    }
   }
   if (p === '/api/payments/plans' && method === 'GET') {
     return json({ plans: Object.entries(PLAN_PRICES).map(([key, amount]) => ({ key, label: PLAN_LABELS[key], amount })) });
@@ -673,6 +739,29 @@ async function api(req, env, url) {
     const pays = await env.DB.prepare(`SELECT id,plan_key,amount,method,status,reference,created_at,paid_at FROM fc_payments WHERE email=? ORDER BY created_at DESC LIMIT 50`).bind(user.email).all();
     const sub = await env.DB.prepare(`SELECT plan_key,status,current_period_end,updated_at FROM fc_subscriptions WHERE email=?`).bind(user.email).first();
     return json({ pagamentos: pays.results || [], plano: sub || { plan_key: 'gratuito', status: 'active', current_period_end: null } });
+  }
+  // ---- Fatura proforma (PDF) + notificacoes da conta ----
+  const mFat = p.match(/^\/api\/me\/pagamentos\/([^/]+)\/fatura$/);
+  if (mFat && method === 'GET') {
+    if (!user) return err('Entre na sua conta para baixar a fatura.', 401);
+    const pag = await env.DB.prepare(`SELECT * FROM fc_payments WHERE id=? AND email=?`).bind(decodeURIComponent(mFat[1]), user.email).first();
+    if (!pag) return err('Pagamento nao encontrado.', 404);
+    if (pag.status !== 'paid') return err('A fatura proforma so esta disponivel apos a confirmacao do pagamento.', 403);
+    const cliente = await env.DB.prepare(`SELECT name FROM fc_users WHERE email=?`).bind(user.email).first().catch(() => null);
+    const pdf = faturaProformaPdf({ ...pag, plan_label: PLAN_LABELS[pag.plan_key] || pag.plan_key }, cliente?.name || user.email);
+    const numero = 'FP-' + String(pag.reference || pag.id || '').toUpperCase();
+    return new Response(pdf, { headers: { 'content-type': 'application/pdf', 'content-disposition': `attachment; filename="fatura-proforma-${numero}.pdf"`, 'cache-control': 'private, no-store' } });
+  }
+  if (p === '/api/me/notificacoes' && method === 'GET') {
+    if (!user) return err('Entre na sua conta para ver as notificacoes.', 401);
+    const rows = await env.DB.prepare(`SELECT id,type,title,body,link,read_at,created_at FROM fc_notifications WHERE email=? ORDER BY created_at DESC LIMIT 50`).bind(user.email).all();
+    const lista = rows.results || [];
+    return json({ notificacoes: lista, naoLidas: lista.filter((n) => !n.read_at).length });
+  }
+  if (p === '/api/me/notificacoes' && method === 'POST') {
+    if (!user) return err('Entre na sua conta.', 401);
+    await env.DB.prepare(`UPDATE fc_notifications SET read_at=? WHERE email=? AND read_at IS NULL`).bind(new Date().toISOString(), user.email).run();
+    return json({ ok: true });
   }
   // ---- Dados genéricos (list/create/update/remove) ----
   const m = p.match(/^\/api\/data\/([a-z0-9_]+)(?:\/([^/]+))?$/i);

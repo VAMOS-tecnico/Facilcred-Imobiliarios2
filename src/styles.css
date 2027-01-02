@@ -718,3 +718,7 @@ dialog:not(.account-dialog){border-radius:36px;max-height:calc(100dvh - 32px);ov
 .fc-assist-panel form button:disabled{opacity:.45}
 .fc-assist-panel>small{padding:0 14px 12px;color:#7a8aa0;font-size:11.5px;line-height:1.4}
 @media(max-width:680px){.fc-assist{right:12px;bottom:12px}.fc-assist-btn{padding:12px 15px;font-size:14px}}
+
+/* Fatura proforma */
+.panel-exact .fc-fatura-btn{display:inline-block;margin-top:6px;color:#1453b8;font-weight:700;text-decoration:none}
+.panel-exact .fc-fatura-btn:hover{text-decoration:underline}

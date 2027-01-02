@@ -25,7 +25,8 @@ export const fc = {
   events: { track: (collection: string, recordId: string, type: string, titulo?: string) => post('/api/events', { collection, recordId, type, titulo }) },
   me: { apagarGestao: (id: string, revision?: number) => req(`/api/data/gestao/${encodeURIComponent(id)}${revision != null ? `?revision=${revision}` : ''}`, { method: 'DELETE' }), imoveis: () => req('/api/me/imoveis'), favoritos: () => req('/api/me/favoritos'), guardarFavoritos: (favoritos: any[]) => req('/api/me/favoritos', { method: 'PUT', body: JSON.stringify({ favoritos }) }) },
   videos: { upload: async (file: File, title: string, extra?: { local?: string; preco?: string }) => { const f = new FormData(); f.append('video', file); f.append('title', title); if (extra?.local) f.append('local', extra.local); if (extra?.preco) f.append('preco', extra.preco); const r = await fetch('/api/videos/upload', { method: 'POST', credentials: 'same-origin', body: f }); const d: any = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d?.error || 'Falha no envio do vídeo.'); return d; } },
-  payments: { checkout: (plan: string, method: string) => post('/api/payments/checkout', { plan, method }), mine: () => req('/api/me/pagamentos') },
+  payments: { checkout: (plan: string, method: string) => post('/api/payments/checkout', { plan, method }), mine: () => req('/api/me/pagamentos'), faturaUrl: (id: string) => `/api/me/pagamentos/${encodeURIComponent(id)}/fatura` },
+  notifications: { mine: () => req('/api/me/notificacoes'), markRead: () => post('/api/me/notificacoes', {}) },
   forms: { submit: (name: string, values: any) => post(`/api/forms/${encodeURIComponent(name)}`, values) },
   reservations: {
     slots: (name: string) => req(`/api/reservations/${encodeURIComponent(name)}/slots`),
