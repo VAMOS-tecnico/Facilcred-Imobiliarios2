@@ -468,7 +468,7 @@ header:has(>.svc-bar) .svc-bar{gap:6px 10px;padding:10px 0}
 /* Medidas exatas da referencia facilcred-painel-do-anunciante.arpoflow.app (CSS descarregado e conferido) */
 .account-dialog{background:#f5f7fa}
 .panel2{background:#f5f7fa;color:#112943;font-size:15px}
-.panel2-top{height:82px;padding:0;justify-content:center;border-bottom-color:#e3e8ef}
+.panel2-top{height:82px;padding:0 calc((100vw - min(91vw,1190px))/2);justify-content:space-between;gap:20px;border-bottom-color:#e3e8ef}
 .panel2-top>*{flex:none}
 .panel2-brand{font-size:27px;letter-spacing:-1.2px;line-height:1;font-weight:800}
 .panel2-brand small{font-size:12px;letter-spacing:2.8px;color:#253c54;text-transform:none;margin-top:0}
@@ -491,8 +491,9 @@ header:has(>.svc-bar) .svc-bar{gap:6px 10px;padding:10px 0}
 .panel2-hero-text{padding:0;max-width:none}
 .panel2-hero-text h1{font-size:36px;font-weight:700;margin:0}
 .panel2-hero-text p{color:#e1eaf4;font-size:16px;margin:7px 0 23px;max-width:none}
-.panel2 .primary{background:#ff7938;color:#101f31;border-radius:9px;min-height:44px;padding:0 19px}
-.panel2 .primary:hover{background:#ff955f;color:#102945}
+.panel2 .primary{background:#ff7938!important;color:#101f31!important;border-radius:9px;min-height:44px;padding:0 19px;display:inline-flex;align-items:center;gap:9px;font-weight:700}
+.panel2 .primary:hover{background:#ff955f!important;color:#102945!important}
+.panel2-hero .primary{width:auto!important}
 .panel-stats{grid-template-columns:repeat(4,1fr);gap:19px;margin:22px 0}
 .panel-stat{padding:18px 21px;border-color:#e1e7ee}
 .panel-stat-top{color:#42556a;font-size:14px;font-weight:600;gap:11px}
