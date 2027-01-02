@@ -592,3 +592,84 @@ header:has(>.svc-bar) .svc-bar{gap:6px 10px;padding:10px 0}
 /* Botao laranja vivo como na referencia, mesmo durante o carregamento */
 .panel2 .primary:disabled{opacity:1;background:#ff7938!important;color:#101f31!important}
 .panel2-hero .primary{width:auto!important;max-width:100%}
+
+/* Painel EXATO da preview facilcred-painel-do-anunciante.arpoflow.app — copia fiel, sem adaptacoes */
+.panel-exact{position:fixed;inset:0;z-index:200;background:#f5f7fa;color:#112943;font:15px Arial,sans-serif;overflow-y:auto}
+.panel-exact *{box-sizing:border-box}
+.panel-exact button,.panel-exact input,.panel-exact select{font:inherit;color:inherit}
+.panel-exact button{cursor:pointer;text-align:left;background:0 0;border:0;padding:0;font-weight:600}
+.panel-exact button:hover{color:#ed6424}
+.panel-exact button:focus-visible{outline:3px solid #5299ec}
+.panel-exact svg{flex-shrink:0}
+.panel-exact header{background:#fff;border-bottom:1px solid #e3e8ef}
+.panel-exact .bar,.panel-exact main{width:min(91%,1190px);margin:auto}
+.panel-exact .bar{display:flex;align-items:center;justify-content:space-between;height:82px}
+.panel-exact .brand{letter-spacing:-1.2px;font-size:27px;font-weight:800;line-height:1;display:flex;align-items:center;gap:9px;color:#112943}
+.panel-exact .brand svg{color:#ed6424}
+.panel-exact .brand small{display:block;letter-spacing:2.8px;color:#253c54;font-size:12px;margin-top:2px}
+.panel-exact small{color:#64748a;font-size:13px;font-weight:400}
+.panel-exact nav{display:flex;align-items:center;gap:30px;height:100%}
+.panel-exact nav button{display:flex;align-items:center;gap:9px;color:#536479;border-bottom:3px solid #0000;height:100%;padding-top:3px;font-size:14px}
+.panel-exact nav svg{width:18px}
+.panel-exact nav button.on{color:#d95112;border-color:#fa722f}
+.panel-exact .account{display:flex;align-items:center;gap:20px;font-size:14px}
+.panel-exact .account>button{display:flex;align-items:center;gap:9px}
+.panel-exact .account>button:first-child{border-right:1px solid #ddd;padding:7px 20px 7px 0;position:relative}
+.panel-exact .dot:after{content:"";background:coral;border:2px solid #fff;border-radius:50%;width:7px;height:7px;position:absolute;top:4px;left:12px}
+.panel-exact .account b{display:grid;place-items:center;color:#ac4211;background:#ffebde;border-radius:50%;width:41px;height:41px}
+.panel-exact .account span{display:flex;flex-direction:column}
+.panel-exact .account small{margin-top:3px}
+.panel-exact main{padding:28px 0;display:block}
+.panel-exact section{color:#fff;background:linear-gradient(90deg,#0c223b 0%,#102945 29%,#102945ca 43%,#10294511 76%),url('/assets/ref-url-020ca15efebd0777725e420f6b19eac75b8653f54561ac2383dd34a7cb83822f.webp') right 54%/72% no-repeat,#102945;border-radius:18px;padding:33px 38px}
+.panel-exact h1,.panel-exact h2{letter-spacing:-.04em;margin:0}
+.panel-exact h1{font-size:36px}.panel-exact h2{font-size:22px}
+.panel-exact p{line-height:1.5}
+.panel-exact section p{color:#e1eaf4;margin:7px 0 23px;font-size:16px}
+.panel-exact .primary{display:inline-flex;align-items:center;gap:9px;color:#101f31;background:#ff7938;border-radius:9px;min-height:44px;padding:0 19px;font-weight:700}
+.panel-exact .primary:hover{color:#102945;background:#ff955f}
+.panel-exact .primary svg{width:20px}
+.panel-exact .secondary{margin-top:20px;display:block}
+.panel-exact .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:19px;margin:22px 0}
+.panel-exact article,.panel-exact .panel,.panel-exact dialog{background:#fff;border:1px solid #e1e7ee;border-radius:15px;overflow:hidden;box-shadow:0 2px 5px #10294305}
+.panel-exact article{padding:18px 21px;position:relative}
+.panel-exact article>div{display:flex;align-items:center;color:#42556a;gap:11px;font-size:14px;font-weight:600}
+.panel-exact article i{display:grid;place-items:center;border-radius:11px;width:36px;height:36px;font-style:normal}
+.panel-exact strong{letter-spacing:-1px;margin-top:12px;font-size:31px;display:block}
+.panel-exact article small{display:flex;align-items:center;gap:4px;color:#087e5c;margin-top:4px;font-weight:600}
+.panel-exact .chart{width:38%;position:absolute;bottom:17px;right:7%}
+.panel-exact .top{display:flex;align-items:center;justify-content:space-between;padding:21px 25px}
+.panel-exact .top button{display:flex;align-items:center;gap:9px;color:#cc4a0a;font-size:14px}
+.panel-exact .top select{border:1px solid #ccd5df;border-radius:7px;padding:10px;background:#fff}
+.panel-exact .row{display:grid;border-top:1px solid #e9edf2;grid-template-columns:34fr 19fr 15fr 14fr 12fr 6fr;align-items:center;gap:8px;padding:15px 25px;font-size:14px}
+.panel-exact .labels{color:#576980;background:#f8fafc;padding-block:13px;font-size:13px;font-weight:600}
+.panel-exact .labels span:nth-child(n+4){text-align:center}
+.panel-exact .property{display:flex;align-items:center;gap:15px;min-width:0}
+.panel-exact .property>div{display:flex;flex-direction:column;min-width:0}
+.panel-exact .property button{overflow-wrap:anywhere;font-size:15px;text-align:left}
+.panel-exact .property small{display:flex;align-items:center;gap:4px;overflow-wrap:anywhere;margin-top:6px}
+.panel-exact .property img{object-fit:cover;border-radius:9px;width:91px;height:62px}
+.panel-exact .price{font-weight:600}
+.panel-exact .price small{display:block;margin-top:6px}
+.panel-exact .badge{display:flex;align-items:center;gap:6px;color:#915600;background:#fff4db;border-radius:30px;width:fit-content;padding:7px 11px;font-size:12px;font-weight:600}
+.panel-exact .badge.green{color:#087455;background:#e3f8ee}
+.panel-exact .badge.red{color:#a32626;background:#ffe6e6}
+.panel-exact .badge:before{content:"";background:currentColor;border-radius:50%;width:7px;height:7px}
+.panel-exact .count{display:flex;align-items:center;justify-content:center;gap:9px}
+.panel-exact .count svg{color:#718197;width:16px}
+.panel-exact .more{color:inherit;background:0 0;width:36px;height:36px;margin:auto;display:grid;place-items:center;border-radius:50%}
+.panel-exact .more:hover{background:#eff3f8}
+.panel-exact .entry{display:flex;border-top:1px solid #eee;flex-wrap:wrap;align-items:center;gap:9px;justify-content:space-between;padding:24px}
+.panel-exact .heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px}
+.panel-exact footer{text-align:center;color:#617186;margin-top:22px;font-size:13px}
+.panel-exact main>footer{margin-top:22px}
+.panel-exact-close{position:absolute;top:14px;right:16px;z-index:5;width:40px;height:40px;display:grid;place-items:center;background:#fff;border:1px solid #e1e7ee;border-radius:50%}
+.panel-exact-backdrop{position:fixed;inset:0;z-index:10;background:#0a203990;display:grid;place-items:center;padding:16px}
+.panel-exact dialog{width:min(92%,460px);color:inherit;padding:25px;overflow:auto;display:block;margin:auto}
+.panel-exact dialog .heading{margin-bottom:16px}
+.panel-exact input,.panel-exact select{background:#fff;border:1px solid #ccd5df;border-radius:7px;padding:10px;width:100%}
+.panel-exact label,.panel-exact form{display:grid;gap:8px;min-width:0}
+.panel-exact form{gap:16px}
+.panel-exact form .primary{justify-content:center}
+@media (width<=1050px){.panel-exact .account span{display:none}.panel-exact nav{gap:16px}.panel-exact .bar,.panel-exact main{width:95%}.panel-exact .row{padding-inline:15px}.panel-exact .property img{width:70px}.panel-exact .property{gap:9px}.panel-exact article{padding:16px}.panel-exact .stats{gap:12px}}
+@media (width<=880px){.panel-exact .bar{flex-wrap:wrap;height:auto;padding-top:14px}.panel-exact nav{order:3;justify-content:space-around;width:100%;height:48px}.panel-exact .stats{grid-template-columns:1fr 1fr}.panel-exact .labels{display:none}.panel-exact .row:not(.labels){grid-template-columns:1fr 1fr auto auto;gap:13px}.panel-exact .property{grid-column:1/4}.panel-exact .more{grid-area:1/4}.panel-exact .price{grid-row:2}.panel-exact .chart{max-width:105px}.panel-exact section{background-size:cover,cover}.panel-exact .count{gap:5px}}
+@media (width<=600px){.panel-exact .bar,.panel-exact main{width:92%}.panel-exact .brand{font-size:23px}.panel-exact .brand svg{width:32px}.panel-exact .brand small{font-size:10px}.panel-exact .account{gap:12px}.panel-exact .account>button:first-child{padding-right:12px}.panel-exact nav{justify-content:space-between;gap:0;height:61px}.panel-exact nav button{flex-direction:column;justify-content:center;gap:2px;font-size:12px}.panel-exact main{padding:16px 0}.panel-exact section{background-image:linear-gradient(90deg,#0c223bf5,#102945ba 56%,#10294522),url('/assets/ref-url-020ca15efebd0777725e420f6b19eac75b8653f54561ac2383dd34a7cb83822f.webp');background-position:65%;padding:24px 19px}.panel-exact h1{font-size:27px}.panel-exact section p{max-width:220px;margin-bottom:17px;font-size:14px}.panel-exact .primary{gap:4px;padding:0 12px;font-size:13px}.panel-exact .stats{gap:10px;margin:14px 0}.panel-exact article{padding:12px 10px}.panel-exact article>div{gap:5px;font-size:12px}.panel-exact article i{width:28px;height:28px}.panel-exact article i svg{width:17px}.panel-exact strong{font-size:24px}.panel-exact .chart{width:32%}.panel-exact h2{font-size:18px}.panel-exact .top{padding:16px 12px}.panel-exact .top button{font-size:13px}.panel-exact .row:not(.labels){grid-template-columns:1fr auto auto;gap:10px;padding:14px 12px;font-size:12px}.panel-exact .property{grid-column:1/3}.panel-exact .property button{font-size:14px}.panel-exact .more{grid-column:3}.panel-exact .price{grid-row:2/4}.panel-exact .badge{grid-column:2/4;justify-self:end;padding:5px 9px}.panel-exact .count{grid-row:3}.panel-exact .property img{height:54px}.panel-exact small{font-size:12px}.panel-exact .entry{flex-direction:column;align-items:start}.panel-exact .heading h1{font-size:22px}}
