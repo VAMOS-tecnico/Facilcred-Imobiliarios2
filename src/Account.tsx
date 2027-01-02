@@ -23,7 +23,7 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
  const [tab,setTab]=useState(0),[ads,setAds]=useState<Ad[]>([]),[modal,setModal]=useState(''),[sel,setSel]=useState(-1),[filter,setFilter]=useState('Todos'),[seen,setSeen]=useState(false)
  const [name,setName]=useState(ABEL_NAME),[email,setEmail]=useState(ABEL_EMAIL),[payments,setPayments]=useState<any[]>([]),[loaded,setLoaded]=useState(false)
  const [photo,setPhoto]=useState(''),[video,setVideo]=useState('')
- const [videoFile,setVideoFile]=useState<File|null>(null),[videoBusy,setVideoBusy]=useState(false),[videoMsg,setVideoMsg]=useState('')
+ const [videoFile,setVideoFile]=useState<File|null>(null),[videoBusy,setVideoBusy]=useState(false),[videoMsg,setVideoMsg]=useState(''),[bgMusic,setBgMusic]=useState(true)
  const videoRef=useRef<HTMLInputElement>(null)
  const videoIdRef=useRef('')
  const dlg=useRef<HTMLDialogElement>(null)
@@ -41,7 +41,7 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
   setAds(list);setLoaded(true)
  })();return()=>{vivo=false}},[])
  function open(m:string,i=-1){setSel(i);setModal(m)}
- function openForm(i=-1){setSel(i);setPhoto(i>=0?(ads[i]?.img||''):'');setVideo(i>=0?(ads[i]?.video||''):'');videoIdRef.current='';setModal(i>=0?'Editar imóvel':'Adicionar imóvel')}
+ function openForm(i=-1){setSel(i);setPhoto(i>=0?(ads[i]?.img||''):'');setVideo(i>=0?(ads[i]?.video||''):'');videoIdRef.current='';setBgMusic(true);setModal(i>=0?'Editar imóvel':'Adicionar imóvel')}
  function shut(){setModal('');setSel(-1);setPhoto('');setVideo('');setVideoFile(null);setVideoMsg('');videoIdRef.current=''}
  async function gerarSlideshow(title:string,extra?:{local?:string;preco?:string}):Promise<File|null>{
    // Gera um vídeo temporário (só em memória) a partir da foto do anúncio: não grava ficheiros no servidor nem no dispositivo.
@@ -66,10 +66,56 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
      return new File([blob],`slideshow-${Date.now()}.${ext}`,{type:(blob.type||'video/webm').split(';')[0]})
    }catch(e:any){if(e?.message)throw e;throw new Error('falha ao gerar o video automatico a partir da foto')}
   }
+ async function adicionarMusicaVideo(file:File):Promise<File>{
+   // Mistura música de fundo sintetizada por cima do som original do vídeo, só em memória no navegador (não ocupa espaço no servidor nem no dispositivo).
+   const fail=(m:string)=>{throw new Error(m)}
+   const url=URL.createObjectURL(file)
+   const vid=document.createElement('video');vid.src=url;vid.playsInline=true;vid.preload='auto';vid.volume=.2
+   let actx:any=null;const anodes:any[]=[];let iv:any=null
+   try{
+     await new Promise<void>((res,rej)=>{vid.onloadedmetadata=()=>res();vid.onerror=()=>rej(new Error('não foi possível ler o vídeo'))})
+     const dur=vid.duration;if(!dur||!isFinite(dur))fail('não foi possível ler a duração do vídeo')
+     const vw=vid.videoWidth||1280,vh=vid.videoHeight||720;const sc=Math.min(1,1280/Math.max(1,vw));const W=Math.max(2,Math.round(vw*sc/2)*2),H=Math.max(2,Math.round(vh*sc/2)*2)
+     const cv=document.createElement('canvas');cv.width=W;cv.height=H;const ctx=cv.getContext('2d');if(!ctx)fail('o navegador nao conseguiu preparar o video')
+     const draw=()=>{try{ctx.drawImage(vid,0,0,W,H)}catch{}}
+     draw()
+     if(!(cv as any).captureStream)fail('este navegador nao suporta preparar o video com musica')
+     const stream=(cv as any).captureStream(30) as MediaStream
+     let dest:any=null
+     try{const AC=(window as any).AudioContext||(window as any).webkitAudioContext;if(AC){actx=new AC();dest=actx.createMediaStreamDestination();try{await actx.resume()}catch{}
+       // som original do vídeo entra no stream gravado (sem sair nas colunas)
+       try{const src=actx.createMediaElementSource(vid);const g0=actx.createGain();g0.gain.value=1;src.connect(g0);g0.connect(dest)}catch{try{const vs=(vid as any).captureStream?(vid as any).captureStream():(vid as any).mozCaptureStream?.();vs?.getAudioTracks().forEach((tr:any)=>stream.addTrack(tr))}catch{}}
+       // música de fundo suave por cima
+       const master=actx.createGain();master.gain.value=.22;const filt=actx.createBiquadFilter();filt.type='lowpass';filt.frequency.value=1900;master.connect(filt);filt.connect(dest)
+       const t0=actx.currentTime+.05;const chords=[[261.63,329.63,392,523.25],[220,261.63,329.63,440],[174.61,220,261.63,349.23],[196,246.94,293.66,392]];let ci=0
+       for(let st=t0;st<t0+dur;st+=1.5,ci++){const ch=chords[ci%4];ch.forEach((fr:number,fi:number)=>{const o=actx.createOscillator();o.type=fi===3?'sine':'triangle';o.frequency.value=fr;const g=actx.createGain();const pk=fi===3?.1:.07;g.gain.setValueAtTime(0,st);g.gain.linearRampToValueAtTime(pk,st+.25);g.gain.setValueAtTime(pk,st+1.1);g.gain.linearRampToValueAtTime(0,st+1.5);o.connect(g);g.connect(master);o.start(st);o.stop(st+1.55);anodes.push(o)})}
+       const mel=[523.25,659.25,783.99,659.25,587.33,739.99,880,739.99,698.46,880,1046.5,880,783.99,987.77,1174.66,987.77];let mi=0
+       for(let st=t0;st<t0+dur;st+=.375,mi++){const o=actx.createOscillator();o.type='sine';o.frequency.value=mel[mi%mel.length];const g=actx.createGain();g.gain.setValueAtTime(0,st);g.gain.linearRampToValueAtTime(.06,st+.03);g.gain.exponentialRampToValueAtTime(.001,st+.35);o.connect(g);g.connect(master);o.start(st);o.stop(st+.4);anodes.push(o)}
+       dest.stream.getAudioTracks().forEach((tr:any)=>stream.addTrack(tr))
+     }}catch{actx=null;dest=null}
+     if(!actx){try{const vs=(vid as any).captureStream?(vid as any).captureStream():(vid as any).mozCaptureStream?.();vs?.getAudioTracks().forEach((tr:any)=>stream.addTrack(tr))}catch{}}
+     if(!stream.getAudioTracks().length)fail('nao foi possivel preparar a musica neste navegador')
+     const mime=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm;codecs=vp9','video/webm','video/mp4'].find(m=>{try{return (window as any).MediaRecorder?.isTypeSupported?.(m)}catch{return false}})||''
+     const MR=(window as any).MediaRecorder;if(!MR)fail('este navegador nao suporta gravar o video com musica')
+     const rec=new MR(stream,mime?{mimeType:mime,videoBitsPerSecond:2500000}:undefined);const chunks:any[]=[]
+     rec.ondataavailable=(e:any)=>{if(e.data&&e.data.size)chunks.push(e.data)}
+     const done=new Promise<Blob|null>(r=>{rec.onstop=()=>r(new Blob(chunks,{type:mime||'video/webm'}))})
+     rec.start(200);iv=setInterval(draw,33);draw()
+     await vid.play()
+     await new Promise(r=>{vid.onended=()=>r(null);setTimeout(()=>r(null),dur*1000+2000)})
+     clearInterval(iv);iv=null;draw();try{vid.pause()}catch{};try{rec.stop()}catch{}
+     try{anodes.forEach((o:any)=>{try{o.stop()}catch{}});if(actx)actx.close()}catch{}
+     const blob0=await done;if(!blob0||!blob0.size)fail('o video com musica ficou vazio neste navegador');const blob:Blob=blob0
+     const ext=(mime||blob.type).includes('mp4')?'mp4':'webm'
+     return new File([blob],`video-com-musica-${Date.now()}.${ext}`,{type:(blob.type||'video/webm').split(';')[0]})
+   }finally{if(iv)clearInterval(iv);try{vid.pause();vid.removeAttribute('src');vid.load()}catch{};try{URL.revokeObjectURL(url)}catch{}}
+  }
  async function uploadVideo(title:string,extra?:{local?:string;preco?:string}){
    if(!videoFile)return true
-   setVideoBusy(true);setVideoMsg('A enviar o vídeo para o YouTube… pode demorar alguns minutos.')
-   try{const r=await fc.videos.upload(videoFile,title||'Anúncio FácilCred',extra);videoIdRef.current=r.id;setVideo(r.id);setVideoFile(null);setVideoMsg('Vídeo publicado no YouTube.');return true}
+   setVideoBusy(true);let fileToSend:File=videoFile
+   if(bgMusic){setVideoMsg('A preparar o vídeo com música de fundo… isto demora o tempo do vídeo. Mantenha esta página aberta.');try{fileToSend=await adicionarMusicaVideo(videoFile)}catch{fileToSend=videoFile}}
+   setVideoMsg('A enviar o vídeo para o YouTube… pode demorar alguns minutos.')
+   try{const r=await fc.videos.upload(fileToSend,title||'Anúncio FácilCred',extra);videoIdRef.current=r.id;setVideo(r.id);setVideoFile(null);setVideoMsg('Vídeo publicado no YouTube.');return true}
    catch(e:any){setVideoMsg(e?.message||'Falha no envio do vídeo.');return false}
    finally{setVideoBusy(false)}
   }
@@ -144,10 +190,11 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
     <label>Vídeo do anúncio (opcional)
      <button type="button" className="secondary" disabled={videoBusy} onClick={()=>videoRef.current?.click()}><Clapperboard size={18}/> {videoFile?videoFile.name:'Escolher vídeo do dispositivo'}</button>
      <input ref={videoRef} type="file" accept="video/*" hidden onChange={e=>{const f=e.target.files?.[0]||null;setVideoFile(f);setVideoMsg(f?'Vídeo pronto: será enviado para o YouTube ao guardar.':'');e.target.value=''}}/>
+     <small style={{display:'flex',gap:8,alignItems:'flex-start',cursor:'pointer'}} onClick={e=>{e.preventDefault();setBgMusic(v=>!v)}}><input type="checkbox" checked={bgMusic} onChange={e=>setBgMusic(e.target.checked)} style={{marginTop:2}}/>Adicionar música de fundo ao vídeo (sugerida pelo sistema; o som original continua por baixo)</small>
      {videoMsg&&<small role="status">{videoMsg}</small>}
      <small>Ou cole o link de um vídeo já publicado no YouTube:</small>
      <input type="url" inputMode="url" name="video" placeholder="https://youtube.com/watch?v=…" value={video} onChange={e=>setVideo(e.target.value)}/>
-     <small>O vídeo fica alojado no YouTube e aparece no anúncio, sem ocupar espaço no site. Se não escolher vídeo mas tiver foto, o sistema gera automaticamente um vídeo slideshow com música a partir da foto e publica-o no YouTube ao guardar (sem ocupar espaço no servidor).</small>
+     <small>O vídeo fica alojado no YouTube e aparece no anúncio, sem ocupar espaço no site. Se não escolher vídeo mas tiver foto, o sistema gera automaticamente um vídeo slideshow com música a partir da foto e publica-o no YouTube ao guardar (sem ocupar espaço no servidor). Se enviar um vídeo do dispositivo com a caixa de música marcada, o sistema mistura a música de fundo no vídeo antes de o publicar (demora o tempo do vídeo; não ocupa espaço no servidor).</small>
     </label>
     <button type="button" className="primary" disabled={videoBusy} onClick={async e=>{const form=(e.currentTarget as HTMLElement).closest('form');if(!form)return;const fd=new FormData(form);const titulo=String(fd.get('title')||''),extra={local:String(fd.get('place')||''),preco:String(fd.get('price')||'')};let ok=true;if(!videoFile&&!video.trim()&&(photo||'').trim()){setVideoBusy(true);setVideoMsg('Sem vídeo: a gerar vídeo automático a partir da foto e a enviar para o YouTube… pode demorar alguns segundos.');try{const sl=await gerarSlideshow(titulo,extra);if(!sl)throw new Error('sem foto valida para gerar o video');const r=await fc.videos.upload(sl,titulo||'Anúncio FácilCred',extra);videoIdRef.current=r.id;setVideo(r.id);setVideoMsg('Vídeo automático (slideshow da foto) publicado no YouTube.')}catch(e:any){ok=false;setVideoMsg('Não foi possível publicar o vídeo automático: '+((e as any)?.message||'erro desconhecido')+'. Verifique a foto/ligação e tente novamente, ou cole o link de um vídeo do YouTube.')}finally{setVideoBusy(false)}}else{ok=await uploadVideo(titulo,extra)}if(ok)form.requestSubmit()}}>{videoBusy?'A enviar vídeo…':ad?'Guardar alterações':'Enviar para revisão'}</button>
    </form>}
