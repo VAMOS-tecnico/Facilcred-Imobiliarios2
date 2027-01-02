@@ -1,4 +1,4 @@
-import {useState,useRef} from 'react'
+import {useState,useRef,useEffect} from 'react'
 import {House,LayoutDashboard,Building2,CalendarDays,CreditCard,Bell,ChevronDown,Plus,Eye,MousePointerClick,Phone,MapPin,Ellipsis,ArrowRight,ArrowUpRight,X} from 'lucide-react'
 const tabs=['Visão geral','Anúncios','Agenda','Pagamentos']
 const icons=[LayoutDashboard,Building2,CalendarDays,CreditCard]
@@ -17,6 +17,7 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
  const [tab,setTab]=useState(0),[ads,setAds]=useState<Ad[]>(initial),[modal,setModal]=useState(''),[sel,setSel]=useState(-1),[filter,setFilter]=useState('Todos'),[seen,setSeen]=useState(false)
  const dlg=useRef<HTMLDialogElement>(null)
  const ad=ads[sel]
+ useEffect(()=>{const prev=document.body.style.overflow;document.body.style.overflow='hidden';document.documentElement.style.overflow='hidden';return()=>{document.body.style.overflow=prev;document.documentElement.style.overflow=''}},[])
  function open(m:string,i=-1){setSel(i);setModal(m)}
  function shut(){setModal('');setSel(-1)}
  const list=ads.map((a,i)=>({...a,i})).filter(a=>filter==='Todos'||a.status===filter)
