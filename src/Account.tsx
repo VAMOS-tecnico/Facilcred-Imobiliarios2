@@ -77,7 +77,8 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
      const dur=vid.duration;if(!dur||!isFinite(dur))fail('não foi possível ler a duração do vídeo')
      const vw=vid.videoWidth||1280,vh=vid.videoHeight||720;const sc=Math.min(1,1280/Math.max(1,vw));const W=Math.max(2,Math.round(vw*sc/2)*2),H=Math.max(2,Math.round(vh*sc/2)*2)
      const cv=document.createElement('canvas');cv.width=W;cv.height=H;const ctx=cv.getContext('2d');if(!ctx)fail('o navegador nao conseguiu preparar o video')
-     const draw=()=>{try{ctx.drawImage(vid,0,0,W,H)}catch{}}
+     const ctx2:CanvasRenderingContext2D=ctx as CanvasRenderingContext2D
+     const draw=()=>{try{ctx2.drawImage(vid,0,0,W,H)}catch{}}
      draw()
      if(!(cv as any).captureStream)fail('este navegador nao suporta preparar o video com musica')
      const stream=(cv as any).captureStream(30) as MediaStream
@@ -105,7 +106,7 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
      await new Promise(r=>{vid.onended=()=>r(null);setTimeout(()=>r(null),dur*1000+2000)})
      clearInterval(iv);iv=null;draw();try{vid.pause()}catch{};try{rec.stop()}catch{}
      try{anodes.forEach((o:any)=>{try{o.stop()}catch{}});if(actx)actx.close()}catch{}
-     const blob0=await done;if(!blob0||!blob0.size)fail('o video com musica ficou vazio neste navegador');const blob:Blob=blob0
+     const blob0=await done;if(!blob0||!blob0.size)fail('o video com musica ficou vazio neste navegador');const blob:Blob=blob0 as Blob
      const ext=(mime||blob.type).includes('mp4')?'mp4':'webm'
      return new File([blob],`video-com-musica-${Date.now()}.${ext}`,{type:(blob.type||'video/webm').split(';')[0]})
    }finally{if(iv)clearInterval(iv);try{vid.pause();vid.removeAttribute('src');vid.load()}catch{};try{URL.revokeObjectURL(url)}catch{}}
