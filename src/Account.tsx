@@ -24,6 +24,7 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
  const [name,setName]=useState(ABEL_NAME),[email,setEmail]=useState(ABEL_EMAIL),[payments,setPayments]=useState<any[]>([]),[loaded,setLoaded]=useState(false)
  const [photo,setPhoto]=useState(''),[video,setVideo]=useState('')
  const [videoFile,setVideoFile]=useState<File|null>(null),[videoBusy,setVideoBusy]=useState(false),[videoMsg,setVideoMsg]=useState(''),[bgMusic,setBgMusic]=useState(true)
+ const [eqMusic,setEqMusic]=useState(50),[eqOrig,setEqOrig]=useState(35),[eqBass,setEqBass]=useState(0),[eqMid,setEqMid]=useState(0),[eqTreble,setEqTreble]=useState(0),[eqShow,setEqShow]=useState(false)
  const videoRef=useRef<HTMLInputElement>(null)
  const videoIdRef=useRef('')
  const dlg=useRef<HTMLDialogElement>(null)
@@ -41,7 +42,7 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
   setAds(list);setLoaded(true)
  })();return()=>{vivo=false}},[])
  function open(m:string,i=-1){setSel(i);setModal(m)}
- function openForm(i=-1){setSel(i);setPhoto(i>=0?(ads[i]?.img||''):'');setVideo(i>=0?(ads[i]?.video||''):'');videoIdRef.current='';setBgMusic(true);setModal(i>=0?'Editar imóvel':'Adicionar imóvel')}
+ function openForm(i=-1){setSel(i);setPhoto(i>=0?(ads[i]?.img||''):'');setVideo(i>=0?(ads[i]?.video||''):'');videoIdRef.current='';setBgMusic(true);setEqMusic(50);setEqOrig(35);setEqBass(0);setEqMid(0);setEqTreble(0);setEqShow(false);setModal(i>=0?'Editar imóvel':'Adicionar imóvel')}
  function shut(){setModal('');setSel(-1);setPhoto('');setVideo('');setVideoFile(null);setVideoMsg('');videoIdRef.current=''}
  async function gerarSlideshow(title:string,extra?:{local?:string;preco?:string}):Promise<File|null>{
    // Gera um vídeo temporário (só em memória) a partir da foto do anúncio: não grava ficheiros no servidor nem no dispositivo.
@@ -84,10 +85,12 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
      const stream=(cv as any).captureStream(30) as MediaStream
      let dest:any=null
      try{const AC=(window as any).AudioContext||(window as any).webkitAudioContext;if(AC){actx=new AC();dest=actx.createMediaStreamDestination();try{await actx.resume()}catch{}
+      // equalizador: 3 bandas (graves/médios/agudos) + compressor, aplicado ao som original e à música
+      const eq=(input:any,out:any)=>{const b=actx.createBiquadFilter();b.type='lowshelf';b.frequency.value=200;b.gain.value=eqBass;const m=actx.createBiquadFilter();m.type='peaking';m.frequency.value=1000;m.Q.value=.9;m.gain.value=eqMid;const t=actx.createBiquadFilter();t.type='highshelf';t.frequency.value=4000;t.gain.value=eqTreble;const c=actx.createDynamicsCompressor();c.threshold.value=-18;c.ratio.value=4;c.attack.value=.01;c.release.value=.25;input.connect(b);b.connect(m);m.connect(t);t.connect(c);c.connect(out)}
       // som original do vídeo entra no stream gravado (sem sair nas colunas)
-      try{const src=actx.createMediaElementSource(vid);const g0=actx.createGain();g0.gain.value=.35;src.connect(g0);g0.connect(dest)}catch{try{const vs=(vid as any).captureStream?(vid as any).captureStream():(vid as any).mozCaptureStream?.();vs?.getAudioTracks().forEach((tr:any)=>stream.addTrack(tr))}catch{}}
+      try{const src=actx.createMediaElementSource(vid);const g0=actx.createGain();g0.gain.value=eqOrig/100;eq(src,g0)}catch{try{const vs=(vid as any).captureStream?(vid as any).captureStream():(vid as any).mozCaptureStream?.();vs?.getAudioTracks().forEach((tr:any)=>stream.addTrack(tr))}catch{}}
       // música de fundo suave por cima
-      const master=actx.createGain();master.gain.value=.5;const filt=actx.createBiquadFilter();filt.type='lowpass';filt.frequency.value=1900;master.connect(filt);filt.connect(dest)
+      const master=actx.createGain();master.gain.value=eqMusic/100;const filt=actx.createBiquadFilter();filt.type='lowpass';filt.frequency.value=1900;master.connect(filt);eq(filt,dest)
        const t0=actx.currentTime+.05;const chords=[[261.63,329.63,392,523.25],[220,261.63,329.63,440],[174.61,220,261.63,349.23],[196,246.94,293.66,392]];let ci=0
        for(let st=t0;st<t0+dur;st+=1.5,ci++){const ch=chords[ci%4];ch.forEach((fr:number,fi:number)=>{const o=actx.createOscillator();o.type=fi===3?'sine':'triangle';o.frequency.value=fr;const g=actx.createGain();const pk=fi===3?.1:.07;g.gain.setValueAtTime(0,st);g.gain.linearRampToValueAtTime(pk,st+.25);g.gain.setValueAtTime(pk,st+1.1);g.gain.linearRampToValueAtTime(0,st+1.5);o.connect(g);g.connect(master);o.start(st);o.stop(st+1.55);anodes.push(o)})}
        const mel=[523.25,659.25,783.99,659.25,587.33,739.99,880,739.99,698.46,880,1046.5,880,783.99,987.77,1174.66,987.77];let mi=0
@@ -192,6 +195,17 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
      <button type="button" className="secondary" disabled={videoBusy} onClick={()=>videoRef.current?.click()}><Clapperboard size={18}/> {videoFile?videoFile.name:'Escolher vídeo do dispositivo'}</button>
      <input ref={videoRef} type="file" accept="video/*" hidden onChange={e=>{const f=e.target.files?.[0]||null;setVideoFile(f);setVideoMsg(f?'Vídeo pronto: será enviado para o YouTube ao guardar.':'');e.target.value=''}}/>
      <small style={{display:'flex',gap:8,alignItems:'flex-start',cursor:'pointer'}} onClick={e=>{e.preventDefault();setBgMusic(v=>!v)}}><input type="checkbox" checked={bgMusic} onChange={e=>setBgMusic(e.target.checked)} style={{marginTop:2}}/>Adicionar música de fundo ao vídeo (sugerida pelo sistema; o som original continua por baixo)</small>
+     {bgMusic&&<div style={{display:'flex',flexDirection:'column',gap:2,padding:'2px 0 4px'}}>
+      <small role="button" style={{cursor:'pointer',fontWeight:600}} onClick={e=>{e.preventDefault();setEqShow(v=>!v)}}>{eqShow?'▾':'▸'} Equalizador da música {eqShow?'':'— ajustar volumes e graves/médios/agudos'}</small>
+      {eqShow&&<>
+       <small style={{display:'flex',alignItems:'center',gap:8}}><span style={{minWidth:118}}>Música de fundo</span><input type="range" min="0" max="100" value={eqMusic} onChange={e=>setEqMusic(Number(e.target.value))} style={{flex:1}}/><b>{eqMusic}%</b></small>
+       <small style={{display:'flex',alignItems:'center',gap:8}}><span style={{minWidth:118}}>Som original</span><input type="range" min="0" max="100" value={eqOrig} onChange={e=>setEqOrig(Number(e.target.value))} style={{flex:1}}/><b>{eqOrig}%</b></small>
+       <small style={{display:'flex',alignItems:'center',gap:8}}><span style={{minWidth:118}}>Graves</span><input type="range" min="-12" max="12" value={eqBass} onChange={e=>setEqBass(Number(e.target.value))} style={{flex:1}}/><b>{eqBass>0?'+':''}{eqBass} dB</b></small>
+       <small style={{display:'flex',alignItems:'center',gap:8}}><span style={{minWidth:118}}>Médios</span><input type="range" min="-12" max="12" value={eqMid} onChange={e=>setEqMid(Number(e.target.value))} style={{flex:1}}/><b>{eqMid>0?'+':''}{eqMid} dB</b></small>
+       <small style={{display:'flex',alignItems:'center',gap:8}}><span style={{minWidth:118}}>Agudos</span><input type="range" min="-12" max="12" value={eqTreble} onChange={e=>setEqTreble(Number(e.target.value))} style={{flex:1}}/><b>{eqTreble>0?'+':''}{eqTreble} dB</b></small>
+       <small style={{display:'flex',gap:8,alignItems:'center'}}><span>Pré-definições:</span><button type="button" className="secondary" onClick={e=>{e.preventDefault();setEqMusic(50);setEqOrig(35);setEqBass(0);setEqMid(0);setEqTreble(0)}}>Equilibrado</button><button type="button" className="secondary" onClick={e=>{e.preventDefault();setEqMusic(65);setEqOrig(15);setEqBass(2);setEqMid(0);setEqTreble(-2)}}>Só música</button><button type="button" className="secondary" onClick={e=>{e.preventDefault();setEqMusic(25);setEqOrig(60);setEqBass(0);setEqMid(2);setEqTreble(0)}}>Voz original</button><button type="button" className="secondary" onClick={e=>{e.preventDefault();setEqMusic(50);setEqOrig(0);setEqBass(0);setEqMid(0);setEqTreble(0)}}>Sem som original</button></small>
+      </>}
+     </div>}
      {videoMsg&&<small role="status">{videoMsg}</small>}
      <small>Ou cole o link de um vídeo já publicado no YouTube:</small>
      <input type="url" inputMode="url" name="video" placeholder="https://youtube.com/watch?v=…" value={video} onChange={e=>setVideo(e.target.value)}/>
