@@ -121,7 +121,6 @@ async function api(req, env, url) {
   // YouTube com o token do canal e só o ID do vídeo é devolvido/guardado.
   if (p === '/api/videos/upload' && method === 'POST') {
     if (!user) return err('Entre na sua conta para publicar vídeos.', 401);
-    if (!(await rateLimit(env, req, 'video', 30, 60 * 60 * 1000))) return err('Limite de vídeos por hora atingido. Aguarde e tente novamente.', 429);
     const ctype = req.headers.get('content-type') || '';
     if (!ctype.includes('multipart/form-data')) return err('Formato inválido. Escolha o ficheiro de vídeo no formulário.', 400);
     let form;
