@@ -435,7 +435,6 @@ header:has(>.svc-bar) .svc-bar{gap:6px 10px;padding:10px 0}
 /* Painel v3 ZIP2: hero com kicker, switch lista/grelha, editor HD, audio, mercado */
 .panel-kicker{display:flex;align-items:center;gap:10px;text-transform:uppercase;letter-spacing:.16em;font-size:11px;font-weight:650;color:#e4edf9;margin-bottom:15px}
 .panel-kicker:before{content:'';background:#ff792d;width:28px;height:3px;border-radius:3px}
-.panel2-hero{background:#0b2442 url('/assets/painel-hero.webp') right 54%/80% auto no-repeat}
 .panel2-hero-text{max-width:620px}
 .panel2-hero-text p{max-width:52%}
 .panel-switch{display:flex;border:1px solid #ccd5df;border-radius:8px;overflow:hidden;background:#fff;margin-left:auto}
@@ -457,4 +456,4 @@ header:has(>.svc-bar) .svc-bar{gap:6px 10px;padding:10px 0}
 .panel-filters{display:flex;flex-wrap:wrap;gap:12px;margin:14px 0}
 .panel-filters label{flex:1 1 150px;display:grid;gap:6px;font-weight:600}
 .panel-market pre{white-space:pre-wrap;background:#f5f7fb;border:1px solid #e3e9f1;border-radius:9px;padding:12px}
-@media(max-width:760px){.panel2-hero{background-position:center,64% center}.panel2-hero-text p{max-width:235px}.panel-sound{left:17px;top:17px}}
+@media(max-width:760px){.panel2-hero img{object-position:64% center}.panel2-hero-text p{max-width:235px}.panel-sound{left:17px;top:17px}}

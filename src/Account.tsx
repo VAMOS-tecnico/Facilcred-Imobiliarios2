@@ -106,7 +106,7 @@ return <dialog ref={ref} aria-labelledby="accountTitle" onCancel={e=>{e.preventD
  </div>
 </header>
 <main className="panel2-body">
-{tab===0&&<><div className="panel2-hero"><div className="panel2-hero-text"><span className="panel-kicker">Painel do anunciante</span><h1 id="accountTitle">Olá, {primeiroNome(user)}!</h1><p>Veja o desempenho dos seus anúncios nos últimos 30 dias.</p><button type="button" className="primary" disabled={busy} onClick={()=>openEdit({data:{}})}><Plus/>Adicionar imóvel</button></div></div>
+{tab===0&&<><div className="panel2-hero"><img src="/assets/painel-hero.webp" alt=""/><div className="panel2-hero-text"><span className="panel-kicker">Painel do anunciante</span><h1 id="accountTitle">Olá, {primeiroNome(user)}!</h1><p>Veja o desempenho dos seus anúncios nos últimos 30 dias.</p><button type="button" className="primary" disabled={busy} onClick={()=>openEdit({data:{}})}><Plus/>Adicionar imóvel</button></div></div>
 <div className="panel-stats">{statsCards.map((c,i)=>{const Icon=c.icon;return <article key={i} className="panel-stat"><div className="panel-stat-top"><i style={{background:c.color+'17',color:c.color}}><Icon size={20}/></i>{c.label}</div><strong>{c.value}</strong><small><ArrowUpRight size={15}/>{c.sub}</small>{spark(c.color,c.line,i)}</article>})}</div></>}
 {tab===1&&<div className="panel2-headrow"><h1 id="accountTitle">Anúncios</h1><button type="button" className="primary" disabled={busy} onClick={()=>openEdit({data:{}})}><Plus/>Adicionar imóvel</button></div>}
 {tab===2&&<h1 id="accountTitle">Agenda</h1>}
