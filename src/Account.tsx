@@ -1,6 +1,7 @@
 import {useState,useRef,useEffect} from 'react'
 import {House,LayoutDashboard,Building2,CalendarDays,CreditCard,Bell,ChevronDown,Plus,Eye,MousePointerClick,Phone,MapPin,Ellipsis,ArrowRight,ArrowUpRight,X} from 'lucide-react'
 import {fc} from './fc-api'
+import {PhotoPicker} from './PhotoPicker'
 const tabs=['Visão geral','Anúncios','Agenda','Pagamentos']
 const icons=[LayoutDashboard,Building2,CalendarDays,CreditCard]
 const ADMIN_FEED='https://facilcred-painel-imobiliario.contacto-negobotmoz.workers.dev/api/public/imoveis'
@@ -19,6 +20,7 @@ function fromMine(r:any):Ad{const d=r.data||{},s=r.stats||{};return{id:String(r.
 export function Account({close}:{close:()=>void,visit?:string,offer?:string,intent?:string}){
  const [tab,setTab]=useState(0),[ads,setAds]=useState<Ad[]>([]),[modal,setModal]=useState(''),[sel,setSel]=useState(-1),[filter,setFilter]=useState('Todos'),[seen,setSeen]=useState(false)
  const [name,setName]=useState(ABEL_NAME),[email,setEmail]=useState(ABEL_EMAIL),[payments,setPayments]=useState<any[]>([]),[loaded,setLoaded]=useState(false)
+ const [photo,setPhoto]=useState('')
  const dlg=useRef<HTMLDialogElement>(null)
  const ad=ads[sel]
  useEffect(()=>{const prev=document.body.style.overflow;document.body.style.overflow='hidden';document.documentElement.style.overflow='hidden';return()=>{document.body.style.overflow=prev;document.documentElement.style.overflow=''}},[])
@@ -33,7 +35,8 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
   setAds(list);setLoaded(true)
  })();return()=>{vivo=false}},[])
  function open(m:string,i=-1){setSel(i);setModal(m)}
- function shut(){setModal('');setSel(-1)}
+ function openForm(i=-1){setSel(i);setPhoto(i>=0?(ads[i]?.img||''):'');setModal(i>=0?'Editar imóvel':'Adicionar imóvel')}
+ function shut(){setModal('');setSel(-1);setPhoto('')}
  const list=ads.map((a,i)=>({...a,i})).filter(a=>filter==='Todos'||a.status===filter)
  const totalViews=ads.reduce((s,a)=>s+a.views,0),totalClicks=ads.reduce((s,a)=>s+a.clicks,0),totalFavs=ads.reduce((s,a)=>s+a.favorites,0),totalContacts=ads.reduce((s,a)=>s+a.contacts,0)
  const taxa=totalViews?Math.round(totalContacts/totalViews*1000)/10:0
@@ -60,9 +63,9 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
   </div></header>
   <main>
    {tab===0?<>
-    <section><h1>Olá, {firstName}!</h1><p>Acompanhe o desempenho dos seus anúncios.</p><button type="button" className="primary" onClick={()=>open('Adicionar imóvel')}><Plus/>Adicionar imóvel</button></section>
+    <section><h1>Olá, {firstName}!</h1><p>Acompanhe o desempenho dos seus anúncios.</p><button type="button" className="primary" onClick={()=>openForm()}><Plus/>Adicionar imóvel</button></section>
     <div className="stats">{statIcons.map((Icon,i)=>{const c=chartColors[i];return <article key={i}><div><i style={{background:c+'17',color:c}}><Icon size={20}/></i>{statLabels[i]}</div><strong>{statsValues[i][0]}</strong><small>{i>0&&<><ArrowUpRight size={15}/>{statsValues[i][1]} </>}{i===0&&statsValues[0][1]}</small><svg className="chart" viewBox="0 0 105 44" aria-hidden="true"><defs><linearGradient id={'c'+i} x2="0" y2="1"><stop stopColor={c} stopOpacity=".24"/><stop offset="1" stopColor={c} stopOpacity="0"/></linearGradient></defs><polygon points={'0,44 '+chartLines[i]+' 104,44'} fill={'url(#c'+i+')'}/><polyline points={chartLines[i]} stroke={c} strokeWidth="2.3" strokeLinejoin="round" fill="none"/></svg></article>})}</div>
-   </>:<div className="heading"><h1>{tabs[tab]}</h1>{tab===1&&<button type="button" className="primary" onClick={()=>open('Adicionar imóvel')}><Plus/>Adicionar imóvel</button>}</div>}
+   </>:<div className="heading"><h1>{tabs[tab]}</h1>{tab===1&&<button type="button" className="primary" onClick={()=>openForm()}><Plus/>Adicionar imóvel</button>}</div>}
    <div className="panel">
     {tab<2?<>
      <div className="top"><h2>Meus anúncios</h2>{tab===1?<select aria-label="Estado" value={filter} onChange={e=>setFilter(e.target.value)}>{['Todos','Activo','Em revisão','Pausado'].map(s=><option key={s}>{s}</option>)}</select>:<button type="button" onClick={()=>{setFilter('Todos');setTab(1)}}>Ver todos <ArrowRight/></button>}</div>
@@ -93,14 +96,15 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
    :modal==='Notificações'?<p>{allInteressados.length?`Novo interessado: ${allInteressados[0].nome||''} — ${allInteressados[0].imovel}`:'Sem notificações novas.'}</p>
    :modal==='Gerir anúncio'&&ad?<>
     <h3>{ad.title}</h3><p>{ad.place} · {ad.status}{ad.interessados?.length?` · ${ad.interessados.length} interessados`:''}</p>
-    <button type="button" className="primary" onClick={()=>setModal('Editar imóvel')}>Editar imóvel</button>
+    <button type="button" className="primary" onClick={()=>openForm(sel)}>Editar imóvel</button>
     {ad.status!=='Em revisão'&&<button type="button" className="secondary" onClick={()=>{setAds(ads.map((a,i)=>i===sel?{...a,status:a.status==='Activo'?'Pausado':'Em revisão'}:a));shut()}}>{ad.status==='Activo'?'Pausar anúncio':'Enviar para revisão'}</button>}
     <button type="button" className="secondary" onClick={removeAd}>Apagar anúncio</button>
-   </>:<form onSubmit={async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const n:Ad={id:ad?.id,origin:ad?.origin,views:ad?.views??0,clicks:ad?.clicks??0,favorites:ad?.favorites??0,contacts:ad?.contacts??0,img:ad?.img??'',title:String(f.get('title')).trim(),place:String(f.get('place')).trim(),price:fmt(Number(f.get('price'))),rent:f.get('type')==='Arrendamento',status:'Em revisão',interessados:ad?.interessados};if(!ad){try{await fc.data.create('propostas',{titulo:n.title,local:n.place,preco:Number(f.get('price')),modo:n.rent?'Aluguel':'Venda',estado:'pendente'})}catch{}}else if(ad.origin==='me'&&ad.id){try{await fc.data.update('imoveis',ad.id,{titulo:n.title,local:n.place,preco:Number(f.get('price')),modo:n.rent?'Aluguel':'Venda'})}catch{}}setAds(ad?ads.map((a,i)=>i===sel?n:a):[n,...ads]);setFilter('Todos');setTab(1);shut()}}>
+   </>:<form onSubmit={async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const n:Ad={id:ad?.id,origin:ad?.origin,views:ad?.views??0,clicks:ad?.clicks??0,favorites:ad?.favorites??0,contacts:ad?.contacts??0,img:photo||ad?.img||'',title:String(f.get('title')).trim(),place:String(f.get('place')).trim(),price:fmt(Number(f.get('price'))),rent:f.get('type')==='Arrendamento',status:'Em revisão',interessados:ad?.interessados};if(!ad){try{await fc.data.create('propostas',{titulo:n.title,local:n.place,preco:Number(f.get('price')),modo:n.rent?'Aluguel':'Venda',estado:'pendente',foto:n.img||undefined})}catch{}}else if(ad.origin==='me'&&ad.id){try{await fc.data.update('imoveis',ad.id,{titulo:n.title,local:n.place,preco:Number(f.get('price')),modo:n.rent?'Aluguel':'Venda',foto:n.img||undefined})}catch{}}setAds(ad?ads.map((a,i)=>i===sel?n:a):[n,...ads]);setFilter('Todos');setTab(1);shut()}}>
     <label>Título<input required pattern=".*\S.*" name="title" defaultValue={ad?.title}/></label>
     <label>Localização<input required pattern=".*\S.*" name="place" defaultValue={ad?.place}/></label>
     <label>Preço em MT<input required min="1" type="number" name="price" defaultValue={ad?.price.replaceAll(' ','')}/></label>
     <label>Finalidade<select name="type" defaultValue={ad?.rent?'Arrendamento':'Venda'}><option>Venda</option><option>Arrendamento</option></select></label>
+    <PhotoPicker label="Foto do imóvel" value={photo} onChange={setPhoto}/>
     <button type="button" className="primary">{ad?'Guardar alterações':'Enviar para revisão'}</button>
    </form>}
    <footer>{name} · {email}</footer>
