@@ -88,6 +88,24 @@ async function canWrite(env, user, col) {
   if ((col === 'propostas' || col === 'anuncios' || col === 'candidaturas' || col === 'gestao' || col === 'imoveis') && user) return true;
   return false;
 }
+
+const PAINEL_URL = 'https://facilcred-painel-imobiliario.contacto-negobotmoz.workers.dev';
+const ABEL_EMAIL = 'agenciaabelastbusiness@gmail.com';
+async function painelGestao(env, acao, payload) {
+  // Encaminha apagar/atualizar de um anúncio do Abel para o Painel (onde vivem os de demonstração).
+  // Autenticação: SYNC_KEY se existir; senão login admin do servidor (ADMIN_EMAIL/SYNC_PASS).
+  try {
+    const hdrs = { 'content-type': 'application/json', ...(env.SYNC_KEY ? { 'x-fc-sync-key': env.SYNC_KEY } : {}) };
+    let rr = await fetch(`${PAINEL_URL}/api/public/${acao}`, { method: 'POST', headers: hdrs, body: JSON.stringify(payload) });
+    if (!rr.ok && env.ADMIN_EMAIL && env.SYNC_PASS) {
+      const lr = await fetch(`${PAINEL_URL}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: env.ADMIN_EMAIL, password: env.SYNC_PASS }) });
+      const sc = lr.headers.get('set-cookie') || '';
+      const mm = sc.match(/fc_session=[^;]+/);
+      if (mm) rr = await fetch(`${PAINEL_URL}/api/public/${acao}`, { method: 'POST', headers: { 'content-type': 'application/json', cookie: mm[0] }, body: JSON.stringify(payload) });
+    }
+    return rr.ok;
+  } catch { return false; }
+}
 async function api(req, env, url) {
   if (!env.DB) return err('Base de dados não configurada (binding DB em falta).', 503);
   await ensure(env.DB);
@@ -619,7 +637,10 @@ async function api(req, env, url) {
     if (method === 'PUT' && id) {
       if (!(await canWrite(env, user, col))) return err('Sem permissão para editar esta coleção.', 403);
       const cur = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection=? AND id=?`).bind(col, id).first();
-      if (!cur) return err('Registo não encontrado.', 404);
+      if (!cur) {
+        if (col === 'gestao' && user && user.email.toLowerCase() === ABEL_EMAIL) { const okp = await painelGestao(env, 'atualizar-gestao', { id, data: body.data || {} }); if (okp) return json({ record: { id, revision: 0, data: body.data || {}, createdAt: null, updatedAt: new Date().toISOString() } }); }
+        return err('Registo não encontrado.', 404);
+      }
       if ((col === 'propostas' || col === 'anuncios' || col === 'candidaturas' || col === 'gestao' || col === 'imoveis') && !isAdmin(env, user) && cur.owner_email !== user.email) return err('Sem permissão.', 403);
       const exp = body.expectedRevision;
       if (exp != null && Number(exp) !== cur.revision) return err('Registo alterado por outro utilizador. Atualize e tente de novo.', 409);
@@ -632,7 +653,10 @@ async function api(req, env, url) {
     if (method === 'DELETE' && id) {
       if (!(await canWrite(env, user, col))) return err('Sem permissão para apagar nesta coleção.', 403);
       const cur = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection=? AND id=?`).bind(col, id).first();
-      if (!cur) return err('Registo não encontrado.', 404);
+      if (!cur) {
+        if (col === 'gestao' && user && user.email.toLowerCase() === ABEL_EMAIL) { const okp = await painelGestao(env, 'apagar-gestao', { id }); if (okp) return json({ id, deleted: true }); }
+        return err('Registo não encontrado.', 404);
+      }
       if ((col === 'propostas' || col === 'anuncios' || col === 'candidaturas' || col === 'gestao' || col === 'imoveis') && !isAdmin(env, user) && cur.owner_email !== user.email) return err('Sem permissão.', 403);
       const exp = url.searchParams.get('revision');
       if (exp != null && Number(exp) !== cur.revision) return err('Registo alterado. Atualize e tente de novo.', 409);
