@@ -19,6 +19,37 @@ const ytId=(v:any)=>{const t=String(v||'').trim();if(!t)return '';const m=t.matc
 const statusOf=(e:any)=>!e||e==='Disponível'||e==='Activo'?'Activo':/paus/i.test(e)?'Pausado':'Em revisão'
 function fromPublic(x:any):Ad{return{id:String(x.id),origin:'publico',title:x.nome||'Imóvel',place:x.local||'',price:x.preco!=null?fmt(Number(x.preco)):'—',rent:isRent(x.modo),status:'Activo',views:0,clicks:0,favorites:0,contacts:0,img:x.foto||'',video:x.video||''}}
 function fromMine(r:any):Ad{const d=r.data||{},s=r.stats||{};return{id:String(r.id),origin:'me',col:r.collection||'',revision:r.revision,title:d.titulo||d.nome||'Imóvel',place:d.local||'',price:(d.preco??d.valor)!=null?fmt(Number(d.preco??d.valor)):'—',rent:isRent(d.modo||d.finalidade),status:statusOf(d.estado),views:Number(s.view||0),clicks:Number(s.click||0),favorites:Number(s.favorite||0),contacts:Number(s.contact||0),img:d.foto||'',video:d.video||'',interessados:r.interessados||[]}}
+
+// Música própria de cada anúncio: gerada por código (sem ficheiros nem direitos de autor),
+// variando tom, ordem de acordes, melodia, ritmo e timbre a partir dos dados do anúncio.
+// Determinística: o mesmo anúncio produz sempre a mesma música; anúncios diferentes produzem músicas diferentes.
+function musicaDoAnuncio(seedText:string){
+ const txt=String(seedText||'').trim()||('anuncio-'+Date.now())
+ let h=2166136261
+ for(let i=0;i<txt.length;i++){h^=txt.charCodeAt(i);h=Math.imul(h,16777619)}
+ let a=(h>>>0)||1234567
+ const rnd=()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}
+ const pick=(arr:any[])=>arr[Math.floor(rnd()*arr.length)%arr.length]
+ const transpose=pick([-5,-2,0,0,2,4,7]); const f=Math.pow(2,transpose/12)
+ const baseChords=[[261.63,329.63,392,523.25],[220,261.63,329.63,440],[174.61,220,261.63,349.23],[196,246.94,293.66,392]]
+ const rot=Math.floor(rnd()*4)
+ const chords=baseChords.map((_:any,i:number)=>baseChords[(i+rot)%4].map((fr:number)=>Math.round(fr*f*100)/100))
+ const melPatterns=[
+  [0,4,7,4,2,6,9,6,5,9,12,9,7,11,14,11],
+  [7,4,0,4,9,7,4,2,5,9,7,5,4,2,0,2],
+  [0,2,4,7,9,7,4,2,4,5,7,9,12,9,7,4],
+  [12,9,7,9,5,7,9,12,11,9,7,6,7,4,2,0],
+  [4,7,9,12,9,7,4,7,2,4,5,9,7,5,4,0],
+ ]
+ const pat=pick(melPatterns)
+ const oct=pick([1,1,1,0.5])
+ const mel=pat.map((semi:number)=>Math.round(523.25*Math.pow(2,semi/12)*f*oct*100)/100)
+ const melStep=pick([.3,.375,.375,.45,.5])
+ const chordDur=pick([1.2,1.5,1.5,1.8,2])
+ const melWave=pick(['sine','sine','triangle'])
+ const chordWave=pick(['triangle','triangle','sine'])
+ return {chords,mel,melStep,chordDur,melWave,chordWave}
+}
 export function Account({close}:{close:()=>void,visit?:string,offer?:string,intent?:string}){
  const [tab,setTab]=useState(0),[ads,setAds]=useState<Ad[]>([]),[modal,setModal]=useState(''),[sel,setSel]=useState(-1),[filter,setFilter]=useState('Todos'),[seen,setSeen]=useState(false)
  const [name,setName]=useState(ABEL_NAME),[email,setEmail]=useState(ABEL_EMAIL),[payments,setPayments]=useState<any[]>([]),[loaded,setLoaded]=useState(false)
@@ -56,7 +87,7 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
      const stream=(cv as any).captureStream(30) as MediaStream
      const mime=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm;codecs=vp9','video/webm','video/mp4'].find(m=>{try{return (window as any).MediaRecorder?.isTypeSupported?.(m)}catch{return false}})||''
      let actx:any=null; const anodes:any[]=[]
-     try{const AC=(window as any).AudioContext||(window as any).webkitAudioContext; if(AC){actx=new AC(); const dest=actx.createMediaStreamDestination(); const master=actx.createGain(); master.gain.value=.55; const filt=actx.createBiquadFilter(); filt.type='lowpass'; filt.frequency.value=1900; master.connect(filt); filt.connect(dest); try{await actx.resume()}catch{}; const t0=actx.currentTime+.05; const chords=[[261.63,329.63,392,523.25],[220,261.63,329.63,440],[174.61,220,261.63,349.23],[196,246.94,293.66,392]]; chords.forEach((ch,ci)=>{const st=t0+ci*1.5; ch.forEach((fr,fi)=>{const o=actx.createOscillator(); o.type=fi===3?'sine':'triangle'; o.frequency.value=fr; const g=actx.createGain(); const pk=fi===3?.1:.07; g.gain.setValueAtTime(0,st); g.gain.linearRampToValueAtTime(pk,st+.25); g.gain.setValueAtTime(pk,st+1.1); g.gain.linearRampToValueAtTime(0,st+1.5); o.connect(g); g.connect(master); o.start(st); o.stop(st+1.55); anodes.push(o)})}); const mel=[523.25,659.25,783.99,659.25,587.33,739.99,880,739.99,698.46,880,1046.5,880,783.99,987.77,1174.66,987.77]; mel.forEach((fr,i)=>{const st=t0+i*.375; const o=actx.createOscillator(); o.type='sine'; o.frequency.value=fr; const g=actx.createGain(); g.gain.setValueAtTime(0,st); g.gain.linearRampToValueAtTime(.06,st+.03); g.gain.exponentialRampToValueAtTime(.001,st+.35); o.connect(g); g.connect(master); o.start(st); o.stop(st+.4); anodes.push(o)}); dest.stream.getAudioTracks().forEach((tr:any)=>stream.addTrack(tr))}}catch{actx=null}
+     try{const AC=(window as any).AudioContext||(window as any).webkitAudioContext; if(AC){actx=new AC(); const dest=actx.createMediaStreamDestination(); const master=actx.createGain(); master.gain.value=.55; const filt=actx.createBiquadFilter(); filt.type='lowpass'; filt.frequency.value=1900; master.connect(filt); filt.connect(dest); try{await actx.resume()}catch{}; const t0=actx.currentTime+.05; const mus=musicaDoAnuncio(`${title||''}|${extra?.local||''}|${extra?.preco||''}`); mus.chords.forEach((ch:any,ci:number)=>{const st=t0+ci*mus.chordDur; ch.forEach((fr:number,fi:number)=>{const o=actx.createOscillator(); o.type=fi===3?'sine':mus.chordWave; o.frequency.value=fr; const g=actx.createGain(); const pk=fi===3?.1:.07; g.gain.setValueAtTime(0,st); g.gain.linearRampToValueAtTime(pk,st+.25); g.gain.setValueAtTime(pk,st+Math.max(.3,mus.chordDur-.4)); g.gain.linearRampToValueAtTime(0,st+mus.chordDur); o.connect(g); g.connect(master); o.start(st); o.stop(st+mus.chordDur+.05); anodes.push(o)})}); mus.mel.forEach((fr:number,i:number)=>{const st=t0+i*mus.melStep; const o=actx.createOscillator(); o.type=mus.melWave; o.frequency.value=fr; const g=actx.createGain(); g.gain.setValueAtTime(0,st); g.gain.linearRampToValueAtTime(.06,st+.03); g.gain.exponentialRampToValueAtTime(.001,st+mus.melStep-.02); o.connect(g); g.connect(master); o.start(st); o.stop(st+mus.melStep+.03); anodes.push(o)}); dest.stream.getAudioTracks().forEach((tr:any)=>stream.addTrack(tr))}}catch{actx=null}
      const MR=(window as any).MediaRecorder; if(!MR||!stream)fail('este navegador nao suporta gravar video automaticamente; cole o link de um video do YouTube ou escolha um ficheiro de video')
      const rec=new MR(stream,mime?{mimeType:mime,videoBitsPerSecond:2500000}:undefined);const chunks:any[]=[]
      rec.ondataavailable=(e:any)=>{if(e.data&&e.data.size)chunks.push(e.data)}
@@ -91,10 +122,10 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
       try{const src=actx.createMediaElementSource(vid);const g0=actx.createGain();g0.gain.value=eqOrig/100;eq(src,g0)}catch{try{const vs=(vid as any).captureStream?(vid as any).captureStream():(vid as any).mozCaptureStream?.();vs?.getAudioTracks().forEach((tr:any)=>stream.addTrack(tr))}catch{}}
       // música de fundo suave por cima
       const master=actx.createGain();master.gain.value=eqMusic/100;const filt=actx.createBiquadFilter();filt.type='lowpass';filt.frequency.value=1900;master.connect(filt);eq(filt,dest)
-       const t0=actx.currentTime+.05;const chords=[[261.63,329.63,392,523.25],[220,261.63,329.63,440],[174.61,220,261.63,349.23],[196,246.94,293.66,392]];let ci=0
-       for(let st=t0;st<t0+dur;st+=1.5,ci++){const ch=chords[ci%4];ch.forEach((fr:number,fi:number)=>{const o=actx.createOscillator();o.type=fi===3?'sine':'triangle';o.frequency.value=fr;const g=actx.createGain();const pk=fi===3?.1:.07;g.gain.setValueAtTime(0,st);g.gain.linearRampToValueAtTime(pk,st+.25);g.gain.setValueAtTime(pk,st+1.1);g.gain.linearRampToValueAtTime(0,st+1.5);o.connect(g);g.connect(master);o.start(st);o.stop(st+1.55);anodes.push(o)})}
-       const mel=[523.25,659.25,783.99,659.25,587.33,739.99,880,739.99,698.46,880,1046.5,880,783.99,987.77,1174.66,987.77];let mi=0
-       for(let st=t0;st<t0+dur;st+=.375,mi++){const o=actx.createOscillator();o.type='sine';o.frequency.value=mel[mi%mel.length];const g=actx.createGain();g.gain.setValueAtTime(0,st);g.gain.linearRampToValueAtTime(.06,st+.03);g.gain.exponentialRampToValueAtTime(.001,st+.35);o.connect(g);g.connect(master);o.start(st);o.stop(st+.4);anodes.push(o)}
+       const t0=actx.currentTime+.05;const mus=musicaDoAnuncio(seedText||'');let ci=0
+       for(let st=t0;st<t0+dur;st+=mus.chordDur,ci++){const ch=mus.chords[ci%mus.chords.length];ch.forEach((fr:number,fi:number)=>{const o=actx.createOscillator();o.type=fi===3?'sine':mus.chordWave;o.frequency.value=fr;const g=actx.createGain();const pk=fi===3?.1:.07;g.gain.setValueAtTime(0,st);g.gain.linearRampToValueAtTime(pk,st+.25);g.gain.setValueAtTime(pk,st+Math.max(.3,mus.chordDur-.4));g.gain.linearRampToValueAtTime(0,st+mus.chordDur);o.connect(g);g.connect(master);o.start(st);o.stop(st+mus.chordDur+.05);anodes.push(o)})}
+       let mi=0
+       for(let st=t0;st<t0+dur;st+=mus.melStep,mi++){const o=actx.createOscillator();o.type=mus.melWave;o.frequency.value=mus.mel[mi%mus.mel.length];const g=actx.createGain();g.gain.setValueAtTime(0,st);g.gain.linearRampToValueAtTime(.06,st+.03);g.gain.exponentialRampToValueAtTime(.001,st+mus.melStep-.02);o.connect(g);g.connect(master);o.start(st);o.stop(st+mus.melStep+.03);anodes.push(o)}
        dest.stream.getAudioTracks().forEach((tr:any)=>stream.addTrack(tr))
      }}catch{actx=null;dest=null}
      if(!actx){try{const vs=(vid as any).captureStream?(vid as any).captureStream():(vid as any).mozCaptureStream?.();vs?.getAudioTracks().forEach((tr:any)=>stream.addTrack(tr))}catch{}}
@@ -117,7 +148,7 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
  async function uploadVideo(title:string,extra?:{local?:string;preco?:string}){
    if(!videoFile)return true
    setVideoBusy(true);let fileToSend:File=videoFile
-   if(bgMusic){setVideoMsg('A preparar o vídeo com música de fundo… isto demora o tempo do vídeo. Mantenha esta página aberta.');try{fileToSend=await adicionarMusicaVideo(videoFile)}catch{fileToSend=videoFile}}
+   if(bgMusic){setVideoMsg('A preparar o vídeo com música de fundo… isto demora o tempo do vídeo. Mantenha esta página aberta.');try{fileToSend=await adicionarMusicaVideo(videoFile,`${title||''}|${extra?.local||''}|${extra?.preco||''}`)}catch{fileToSend=videoFile}}
    setVideoMsg('A enviar o vídeo para o YouTube… pode demorar alguns minutos.')
    try{const r=await fc.videos.upload(fileToSend,title||'Anúncio FácilCred',extra);videoIdRef.current=r.id;setVideo(r.id);setVideoFile(null);setVideoMsg('Vídeo publicado no YouTube.');return true}
    catch(e:any){setVideoMsg(e?.message||'Falha no envio do vídeo.');return false}
@@ -194,7 +225,7 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
     <label>Vídeo do anúncio (opcional)
      <button type="button" className="secondary" disabled={videoBusy} onClick={()=>videoRef.current?.click()}><Clapperboard size={18}/> {videoFile?videoFile.name:'Escolher vídeo do dispositivo'}</button>
      <input ref={videoRef} type="file" accept="video/*" hidden onChange={e=>{const f=e.target.files?.[0]||null;setVideoFile(f);setVideoMsg(f?'Vídeo pronto: será enviado para o YouTube ao guardar.':'');e.target.value=''}}/>
-     <small style={{display:'flex',gap:8,alignItems:'flex-start',cursor:'pointer'}} onClick={e=>{e.preventDefault();setBgMusic(v=>!v)}}><input type="checkbox" checked={bgMusic} onChange={e=>setBgMusic(e.target.checked)} style={{marginTop:2}}/>Adicionar música de fundo ao vídeo (sugerida pelo sistema; o som original continua por baixo)</small>
+     <small style={{display:'flex',gap:8,alignItems:'flex-start',cursor:'pointer'}} onClick={e=>{e.preventDefault();setBgMusic(v=>!v)}}><input type="checkbox" checked={bgMusic} onChange={e=>setBgMusic(e.target.checked)} style={{marginTop:2}}/>Adicionar música de fundo ao vídeo (música própria de cada anúncio, gerada pelo sistema; o som original continua por baixo)</small>
      {bgMusic&&<div style={{display:'flex',flexDirection:'column',gap:2,padding:'2px 0 4px'}}>
       <small role="button" style={{cursor:'pointer',fontWeight:600}} onClick={e=>{e.preventDefault();setEqShow(v=>!v)}}>{eqShow?'▾':'▸'} Equalizador da música {eqShow?'':'— ajustar volumes e graves/médios/agudos'}</small>
       {eqShow&&<>
