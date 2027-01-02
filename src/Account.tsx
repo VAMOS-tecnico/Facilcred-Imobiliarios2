@@ -8,7 +8,7 @@ const icons=[LayoutDashboard,Building2,CalendarDays,CreditCard]
 const ADMIN_FEED='https://facilcred-painel-imobiliario.contacto-negobotmoz.workers.dev/api/public/imoveis'
 const ABEL_NAME='Abel Silva Francisco'
 const ABEL_EMAIL='agenciaabelastbusiness@gmail.com'
-type Ad={id?:string,origin?:string,title:string,place:string,price:string,rent:boolean,status:string,views:number,clicks:number,favorites:number,contacts:number,img:string,video?:string,interessados?:any[]}
+type Ad={id?:string,origin?:string,col?:string,revision?:number,title:string,place:string,price:string,rent:boolean,status:string,views:number,clicks:number,favorites:number,contacts:number,img:string,video?:string,interessados?:any[]}
 const fmt=(n:number)=>n.toLocaleString('en-US').replaceAll(',',' ')
 const chartColors=['#ef671e','#347ce6','#8854dc','#0a9977']
 const chartLines=['0,32 14,32 23,23 44,23 54,15 75,15 88,5 104,5','0,34 12,27 20,30 36,16 49,23 61,12 74,16 92,3 104,7','0,34 14,25 28,30 43,17 55,22 70,8 84,15 104,3','0,34 12,29 24,31 40,18 52,23 65,17 77,20 92,7 104,3']
@@ -18,7 +18,7 @@ const isRent=(m:any)=>/alug|arrend/i.test(String(m||''))
 const ytId=(v:any)=>{const t=String(v||'').trim();if(!t)return '';const m=t.match(/(?:youtube\.com\/(?:watch\?[^#]*v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})/)||t.match(/^([\w-]{11})$/);if(m)return m[1];return /^[\w-]{6,20}$/.test(t)?t:''}
 const statusOf=(e:any)=>!e||e==='Disponível'||e==='Activo'?'Activo':/paus/i.test(e)?'Pausado':'Em revisão'
 function fromPublic(x:any):Ad{return{id:String(x.id),origin:'publico',title:x.nome||'Imóvel',place:x.local||'',price:x.preco!=null?fmt(Number(x.preco)):'—',rent:isRent(x.modo),status:'Activo',views:0,clicks:0,favorites:0,contacts:0,img:x.foto||'',video:x.video||''}}
-function fromMine(r:any):Ad{const d=r.data||{},s=r.stats||{};return{id:String(r.id),origin:'me',title:d.titulo||d.nome||'Imóvel',place:d.local||'',price:(d.preco??d.valor)!=null?fmt(Number(d.preco??d.valor)):'—',rent:isRent(d.modo||d.finalidade),status:statusOf(d.estado),views:Number(s.view||0),clicks:Number(s.click||0),favorites:Number(s.favorite||0),contacts:Number(s.contact||0),img:d.foto||'',video:d.video||'',interessados:r.interessados||[]}}
+function fromMine(r:any):Ad{const d=r.data||{},s=r.stats||{};return{id:String(r.id),origin:'me',col:r.collection||'',revision:r.revision,title:d.titulo||d.nome||'Imóvel',place:d.local||'',price:(d.preco??d.valor)!=null?fmt(Number(d.preco??d.valor)):'—',rent:isRent(d.modo||d.finalidade),status:statusOf(d.estado),views:Number(s.view||0),clicks:Number(s.click||0),favorites:Number(s.favorite||0),contacts:Number(s.contact||0),img:d.foto||'',video:d.video||'',interessados:r.interessados||[]}}
 export function Account({close}:{close:()=>void,visit?:string,offer?:string,intent?:string}){
  const [tab,setTab]=useState(0),[ads,setAds]=useState<Ad[]>([]),[modal,setModal]=useState(''),[sel,setSel]=useState(-1),[filter,setFilter]=useState('Todos'),[seen,setSeen]=useState(false)
  const [name,setName]=useState(ABEL_NAME),[email,setEmail]=useState(ABEL_EMAIL),[payments,setPayments]=useState<any[]>([]),[loaded,setLoaded]=useState(false)
@@ -34,7 +34,8 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
   if(visitor){try{const r=await fc.me.imoveis();mine=((r as any).records||[]).map(fromMine)}catch{}
    try{const p=await fc.payments.mine();if(vivo)setPayments((p as any).pagamentos||[])}catch{}}
   let list=mine
-  if(!list.length){try{const r=await fetch(ADMIN_FEED,{headers:{accept:'application/json'}});const payload=await r.json();if(Array.isArray(payload.items))list=payload.items.map(fromPublic)}catch{}}
+  if(!list.length||visitor?.email===ABEL_EMAIL){try{const r=await fetch(ADMIN_FEED,{headers:{accept:'application/json'}});const payload=await r.json();if(Array.isArray(payload.items)){const pub=payload.items.map(fromPublic).map((a:any)=>visitor?.email===ABEL_EMAIL?{...a,origin:'me',col:'gestao'}:a);const ids=new Set(list.map(a=>String(a.id)));list=[...list,...pub.filter((a:any)=>!ids.has(String(a.id)))]}}catch{}}
+  if(!list.length&&visitor?.email===ABEL_EMAIL){try{const r=await fetch('/api/public/imoveis',{headers:{accept:'application/json'}});const payload=await r.json();if(Array.isArray(payload.items)){const pub=payload.items.map(fromPublic).map((a:any)=>({...a,origin:'me',col:'gestao'}));const ids=new Set(list.map(a=>String(a.id)));list=[...list,...pub.filter((a:any)=>!ids.has(String(a.id)))]}}catch{}}
   if(!vivo)return
   setAds(list);setLoaded(true)
  })();return()=>{vivo=false}},[])
@@ -61,7 +62,7 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
  const payLabel=(k:string)=>({proprietario:'Proprietário',agente:'Agente',imobiliaria:'Imobiliária',premium:'Premium',destaque7:'Destaque 7 dias',destaque30:'Destaque 30 dias',gratuito:'Gratuito'} as any)[k]||k
  const payStatus=(s:string)=>s==='paid'||s==='active'?'Confirmado':s==='failed'?'Falhou':'Pendente'
  const payDate=(p:any)=>{const d=new Date(p.paid_at||p.created_at);return isNaN(d.getTime())?'':d.toLocaleDateString('pt-PT',{day:'2-digit',month:'short',year:'numeric'})}
- async function removeAd(){if(!ad)return;const id=ad.id,origin=ad.origin;setAds(ads.filter((_,i)=>i!==sel));shut();if(origin==='me'&&id){try{await fc.data.remove('imoveis',id)}catch{try{await fc.data.remove('propostas',id)}catch{}}}}
+ async function removeAd(){if(!ad)return;const id=ad.id,origin=ad.origin,col=(ad as any).col||'';setAds(ads.filter((_,i)=>i!==sel));shut();if(origin==='me'&&id){try{if(col==='gestao')await fc.me.apagarGestao(id,(ad as any).revision);else if(col)await fc.data.remove(col,id,(ad as any).revision);else await fc.data.remove('imoveis',id)}catch{try{await fc.data.remove('propostas',id)}catch{try{await fc.me.apagarGestao(id)}catch{}}}}} 
  return <div className="panel-exact" role="dialog" aria-modal="true" aria-label="Minha conta">
   <button type="button" className="panel-exact-close" aria-label="Fechar" onClick={close}><X/></button>
   <header><div className="bar">

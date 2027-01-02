@@ -85,7 +85,7 @@ async function canRead(env, user, col) {
 }
 async function canWrite(env, user, col) {
   if (isAdmin(env, user)) return true;
-  if ((col === 'propostas' || col === 'anuncios' || col === 'candidaturas') && user) return true;
+  if ((col === 'propostas' || col === 'anuncios' || col === 'candidaturas' || col === 'gestao' || col === 'imoveis') && user) return true;
   return false;
 }
 async function api(req, env, url) {
@@ -284,7 +284,7 @@ async function api(req, env, url) {
   // ---- Registos reais do Marketplace geridos pelo Painel (Propostas, Contatos, Visitas) ----
   // Mesmo padrão dos Serviços: protegido por chave secreta do servidor (env.SYNC_KEY) ou admin.
   // O Painel lê e faz sync (create/update com merge seguro / remove) nestas coleções.
-  const REG_COLS = ['propostas', 'pedidos', 'visitas'];
+  const REG_COLS = ['propostas', 'pedidos', 'visitas', 'gestao'];
   if (p === '/api/internal/registos' && method === 'GET') {
     const key = req.headers.get('x-fc-sync-key') || '';
     if (!((env.SYNC_KEY && key === env.SYNC_KEY) || isAdmin(env, user))) return err('Não autorizado.', 401);
@@ -445,7 +445,7 @@ async function api(req, env, url) {
   // ---- Painel do cliente: os MEUS imóveis publicados + desempenho ----
   if (p === '/api/me/imoveis' && method === 'GET') {
     if (!user) return err('Entre na sua conta para ver os seus imóveis.', 401);
-    const rows = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection IN ('propostas','imoveis') AND owner_email=? ORDER BY created_at DESC LIMIT 500`).bind(user.email).all();
+    const rows = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection IN ('propostas','imoveis','gestao') AND owner_email=? ORDER BY created_at DESC LIMIT 500`).bind(user.email).all();
     const recs = (rows.results || []).map(row2rec);
     const out = [];
     const seenTitulo = new Set();
@@ -620,7 +620,7 @@ async function api(req, env, url) {
       if (!(await canWrite(env, user, col))) return err('Sem permissão para editar esta coleção.', 403);
       const cur = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection=? AND id=?`).bind(col, id).first();
       if (!cur) return err('Registo não encontrado.', 404);
-      if ((col === 'propostas' || col === 'anuncios' || col === 'candidaturas') && !isAdmin(env, user) && cur.owner_email !== user.email) return err('Sem permissão.', 403);
+      if ((col === 'propostas' || col === 'anuncios' || col === 'candidaturas' || col === 'gestao' || col === 'imoveis') && !isAdmin(env, user) && cur.owner_email !== user.email) return err('Sem permissão.', 403);
       const exp = body.expectedRevision;
       if (exp != null && Number(exp) !== cur.revision) return err('Registo alterado por outro utilizador. Atualize e tente de novo.', 409);
       const now = new Date().toISOString(), data = body.data || JSON.parse(cur.data);
@@ -632,10 +632,11 @@ async function api(req, env, url) {
       if (!(await canWrite(env, user, col))) return err('Sem permissão para apagar nesta coleção.', 403);
       const cur = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection=? AND id=?`).bind(col, id).first();
       if (!cur) return err('Registo não encontrado.', 404);
-      if ((col === 'propostas' || col === 'anuncios' || col === 'candidaturas') && !isAdmin(env, user) && cur.owner_email !== user.email) return err('Sem permissão.', 403);
+      if ((col === 'propostas' || col === 'anuncios' || col === 'candidaturas' || col === 'gestao' || col === 'imoveis') && !isAdmin(env, user) && cur.owner_email !== user.email) return err('Sem permissão.', 403);
       const exp = url.searchParams.get('revision');
       if (exp != null && Number(exp) !== cur.revision) return err('Registo alterado. Atualize e tente de novo.', 409);
       await env.DB.prepare(`DELETE FROM fc_records WHERE collection=? AND id=?`).bind(col, id).run();
+      if (col === 'gestao' && !isAdmin(env, user) && cur.owner_email === user.email) { try { await fetch('https://facilcred-painel-imobiliario.contacto-negobotmoz.workers.dev/api/public/apagar-gestao', { method: 'POST', headers: { 'content-type': 'application/json', ...(env.SYNC_KEY ? { 'x-fc-sync-key': env.SYNC_KEY } : {}) }, body: JSON.stringify({ id }) }); } catch {} }
       if (col === 'propostas' && !isAdmin(env, user)) {
         // Se esta proposta já foi publicada (mesmo id ou mesmo título), retirar também do catálogo público.
         const titulo = (() => { try { return JSON.parse(cur.data)?.titulo || ''; } catch { return ''; } })();
