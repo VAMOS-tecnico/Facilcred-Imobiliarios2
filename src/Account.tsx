@@ -15,7 +15,7 @@ const chartLines=['0,32 14,32 23,23 44,23 54,15 75,15 88,5 104,5','0,34 12,27 20
 const statIcons=[House,Eye,MousePointerClick,Phone]
 const statLabels=['Meus anúncios','Visualizações','Cliques','Contactos']
 const isRent=(m:any)=>/alug|arrend/i.test(String(m||''))
-const ytId=(v:any)=>{const t=String(v||'').trim();const m=t.match(/(?:youtube\.com\/(?:watch\?[^#]*v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})/)||t.match(/^([\w-]{11})$/);return m?m[1]:''}
+const ytId=(v:any)=>{const t=String(v||'').trim();if(!t)return '';const m=t.match(/(?:youtube\.com\/(?:watch\?[^#]*v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})/)||t.match(/^([\w-]{11})$/);if(m)return m[1];return /^[\w-]{6,20}$/.test(t)?t:''}
 const statusOf=(e:any)=>!e||e==='Disponível'||e==='Activo'?'Activo':/paus/i.test(e)?'Pausado':'Em revisão'
 function fromPublic(x:any):Ad{return{id:String(x.id),origin:'publico',title:x.nome||'Imóvel',place:x.local||'',price:x.preco!=null?fmt(Number(x.preco)):'—',rent:isRent(x.modo),status:'Activo',views:0,clicks:0,favorites:0,contacts:0,img:x.foto||'',video:x.video||''}}
 function fromMine(r:any):Ad{const d=r.data||{},s=r.stats||{};return{id:String(r.id),origin:'me',title:d.titulo||d.nome||'Imóvel',place:d.local||'',price:(d.preco??d.valor)!=null?fmt(Number(d.preco??d.valor)):'—',rent:isRent(d.modo||d.finalidade),status:statusOf(d.estado),views:Number(s.view||0),clicks:Number(s.click||0),favorites:Number(s.favorite||0),contacts:Number(s.contact||0),img:d.foto||'',video:d.video||'',interessados:r.interessados||[]}}

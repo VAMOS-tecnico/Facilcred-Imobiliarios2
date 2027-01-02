@@ -342,6 +342,14 @@ async function api(req, env, url) {
     rows = (g.results || []).filter((r) => { let d={}; try{d=JSON.parse(r.data)}catch{return false} return d.tipo === 'Imóveis' && d.estado === 'Disponível'; })
       .map((r) => { let d={}; try{d=JSON.parse(r.data)}catch{} const parts = String(d.nome || '').split('·').map((s) => s.trim());
         return { id: r.id, nome: d.nome, tipo: parts[0] || '', modo: /alug|arrend/i.test(d.detalhes || '') ? 'Aluguel' : 'Venda', local: parts[1] || d.anunciante || '', preco: d.valor ?? null, descricao: d.detalhes || '', foto: d.foto || '', video: d.video || '' }; });
+    // Propostas reais aprovadas no Painel (estado Disponível/Aceita) também são públicas.
+    try {
+      const pr = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection='propostas' ORDER BY created_at DESC LIMIT 500`).all();
+      const aprovadas = (pr.results || []).filter((r) => { let d={}; try{d=JSON.parse(r.data)}catch{return false} return d.estado === 'Disponível' || d.estado === 'Aceita'; })
+        .map((r) => { let d={}; try{d=JSON.parse(r.data)}catch{} return { id: r.id, nome: d.titulo || d.nome || '', tipo: '', modo: d.modo || 'Venda', local: d.local || '', preco: d.preco ?? d.valor ?? null, descricao: d.descricao || d.detalhes || '', foto: d.foto || '', video: d.video || '' }; });
+      const seen = new Set(rows.map((x) => String(x.id)));
+      for (const a of aprovadas) if (!seen.has(String(a.id))) { rows.push(a); seen.add(String(a.id)); }
+    } catch {}
     if (!rows.length) {
       const im = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection='imoveis' ORDER BY created_at DESC LIMIT 500`).all();
       rows = (im.results || []).map((r) => ({ id: r.id, ...JSON.parse(r.data) }));
