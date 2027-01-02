@@ -114,10 +114,7 @@ async function api(req, env, url) {
     if (Number(file.size || 0) > 200 * 1024 * 1024) return err('Vídeo demasiado grande (máx. 200 MB).', 413);
     if (!env.YOUTUBE_CHANNEL_ID || (!env.YOUTUBE_ACCESS_TOKEN && !(env.YOUTUBE_CLIENT_ID && env.YOUTUBE_CLIENT_SECRET && env.YOUTUBE_REFRESH_TOKEN))) return err('O canal de YouTube ainda não está ligado. Publique o vídeo no YouTube e cole o link no campo abaixo.', 503);
     const title = String(form.get('title') || 'Anúncio FácilCred').slice(0, 100);
-    const meta = new FormData();
-    meta.append('snippet', JSON.stringify({ title, description: 'Vídeo de anúncio publicado na FácilCred Imobiliários.', categoryId: '26' }));
-    meta.append('status', JSON.stringify({ privacyStatus: 'unlisted', selfDeclaredMadeForKids: false }));
-    meta.append('video', file, file.name || 'video.mp4');
+    const metadata = { snippet: { title, description: 'Vídeo de anúncio publicado na FácilCred Imobiliários.', categoryId: '26' }, status: { privacyStatus: 'unlisted', selfDeclaredMadeForKids: false } };
     let accessToken = env.YOUTUBE_ACCESS_TOKEN || '';
     if (env.YOUTUBE_CLIENT_ID && env.YOUTUBE_CLIENT_SECRET && env.YOUTUBE_REFRESH_TOKEN) {
       try {
@@ -127,11 +124,17 @@ async function api(req, env, url) {
       } catch {}
     }
     if (!accessToken) return err('O canal de YouTube ainda não está ligado. Publique o vídeo no YouTube e cole o link no campo abaixo.', 503);
+    const ytMsg = (o) => String(o?.error?.message || o?.error?.errors?.[0]?.message || '').slice(0, 160);
+    let init;
+    try { init = await fetch('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status', { method: 'POST', headers: { Authorization: 'Bearer ' + accessToken, 'content-type': 'application/json; charset=UTF-8', 'x-upload-content-type': file.type || 'video/mp4', 'x-upload-content-length': String(file.size || 0) }, body: JSON.stringify(metadata) }); }
+    catch { return err('Falha de ligação ao YouTube. Tente novamente.', 502); }
+    const uploadUrl = init.headers.get('location') || '';
+    if (!init.ok || !uploadUrl) { const eo = await init.json().catch(() => ({})); return err('O YouTube não aceitou o vídeo' + (ytMsg(eo) ? ': ' + ytMsg(eo) : ' (HTTP ' + init.status + '). Verifique o ficheiro e tente novamente.'), 502); }
     let res;
-    try { res = await fetch('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=multipart&part=snippet,status', { method: 'POST', headers: { Authorization: 'Bearer ' + accessToken }, body: meta }); }
+    try { res = await fetch(uploadUrl, { method: 'PUT', headers: { 'content-type': file.type || 'video/mp4' }, body: file }); }
     catch { return err('Falha de ligação ao YouTube. Tente novamente.', 502); }
     const out = await res.json().catch(() => ({}));
-    if (!res.ok || !out.id) return err('O YouTube não aceitou o vídeo. Verifique o ficheiro e tente novamente.', 502);
+    if (!res.ok || !out.id) return err('O YouTube não aceitou o vídeo' + (ytMsg(out) ? ': ' + ytMsg(out) : ' (HTTP ' + res.status + '). Verifique o ficheiro e tente novamente.'), 502);
     return json({ id: out.id, url: 'https://youtu.be/' + out.id });
   }
   const rawBody = method === 'POST' || method === 'PUT' ? await req.text().catch(() => '') : '';
