@@ -2,6 +2,7 @@ import {useState,useRef,useEffect} from 'react'
 import {House,LayoutDashboard,Building2,CalendarDays,CreditCard,Bell,ChevronDown,Plus,Eye,MousePointerClick,Phone,MapPin,Ellipsis,ArrowRight,ArrowUpRight,X} from 'lucide-react'
 import {fc} from './fc-api'
 import {PhotoPicker} from './PhotoPicker'
+import {Clapperboard} from 'lucide-react'
 const tabs=['Visão geral','Anúncios','Agenda','Pagamentos']
 const icons=[LayoutDashboard,Building2,CalendarDays,CreditCard]
 const ADMIN_FEED='https://facilcred-painel-imobiliario.contacto-negobotmoz.workers.dev/api/public/imoveis'
@@ -22,6 +23,8 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
  const [tab,setTab]=useState(0),[ads,setAds]=useState<Ad[]>([]),[modal,setModal]=useState(''),[sel,setSel]=useState(-1),[filter,setFilter]=useState('Todos'),[seen,setSeen]=useState(false)
  const [name,setName]=useState(ABEL_NAME),[email,setEmail]=useState(ABEL_EMAIL),[payments,setPayments]=useState<any[]>([]),[loaded,setLoaded]=useState(false)
  const [photo,setPhoto]=useState(''),[video,setVideo]=useState('')
+ const [videoFile,setVideoFile]=useState<File|null>(null),[videoBusy,setVideoBusy]=useState(false),[videoMsg,setVideoMsg]=useState('')
+ const videoRef=useRef<HTMLInputElement>(null)
  const dlg=useRef<HTMLDialogElement>(null)
  const ad=ads[sel]
  useEffect(()=>{const prev=document.body.style.overflow;document.body.style.overflow='hidden';document.documentElement.style.overflow='hidden';return()=>{document.body.style.overflow=prev;document.documentElement.style.overflow=''}},[])
@@ -37,7 +40,14 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
  })();return()=>{vivo=false}},[])
  function open(m:string,i=-1){setSel(i);setModal(m)}
  function openForm(i=-1){setSel(i);setPhoto(i>=0?(ads[i]?.img||''):'');setVideo(i>=0?(ads[i]?.video||''):'');setModal(i>=0?'Editar imóvel':'Adicionar imóvel')}
- function shut(){setModal('');setSel(-1);setPhoto('');setVideo('')}
+ function shut(){setModal('');setSel(-1);setPhoto('');setVideo('');setVideoFile(null);setVideoMsg('')}
+ async function uploadVideo(title:string){
+   if(!videoFile)return true
+   setVideoBusy(true);setVideoMsg('A enviar o vídeo para o YouTube… pode demorar alguns minutos.')
+   try{const r=await fc.videos.upload(videoFile,title||'Anúncio FácilCred');setVideo(r.id);setVideoFile(null);setVideoMsg('Vídeo publicado no YouTube.');return true}
+   catch(e:any){setVideoMsg(e?.message||'Falha no envio do vídeo.');return false}
+   finally{setVideoBusy(false)}
+ }
  const list=ads.map((a,i)=>({...a,i})).filter(a=>filter==='Todos'||a.status===filter)
  const totalViews=ads.reduce((s,a)=>s+a.views,0),totalClicks=ads.reduce((s,a)=>s+a.clicks,0),totalFavs=ads.reduce((s,a)=>s+a.favorites,0),totalContacts=ads.reduce((s,a)=>s+a.contacts,0)
  const taxa=totalViews?Math.round(totalContacts/totalViews*1000)/10:0
@@ -106,8 +116,16 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
     <label>Preço em MT<input required min="1" type="number" name="price" defaultValue={ad?.price.replaceAll(' ','')}/></label>
     <label>Finalidade<select name="type" defaultValue={ad?.rent?'Arrendamento':'Venda'}><option>Venda</option><option>Arrendamento</option></select></label>
     <PhotoPicker label="Foto do imóvel" value={photo} onChange={setPhoto}/>
-    <label>Vídeo do YouTube (opcional)<input type="url" inputMode="url" name="video" placeholder="https://youtube.com/watch?v=…" value={video} onChange={e=>setVideo(e.target.value)}/><small>Carregue o vídeo na sua conta do YouTube e cole aqui o link. O vídeo fica alojado no YouTube e aparece no anúncio, sem ocupar espaço no site.</small></label>
-    <button type="button" className="primary">{ad?'Guardar alterações':'Enviar para revisão'}</button>
+    <PhotoPicker label="Foto do imóvel" value={photo} onChange={setPhoto}/>
+    <label>Vídeo do anúncio (opcional)
+     <button type="button" className="secondary" disabled={videoBusy} onClick={()=>videoRef.current?.click()}><Clapperboard size={18}/> {videoFile?videoFile.name:'Escolher vídeo do dispositivo'}</button>
+     <input ref={videoRef} type="file" accept="video/*" hidden onChange={e=>{const f=e.target.files?.[0]||null;setVideoFile(f);setVideoMsg(f?'Vídeo pronto: será enviado para o YouTube ao guardar.':'');e.target.value=''}}/>
+     {videoMsg&&<small role="status">{videoMsg}</small>}
+     <small>Ou cole o link de um vídeo já publicado no YouTube:</small>
+     <input type="url" inputMode="url" name="video" placeholder="https://youtube.com/watch?v=…" value={video} onChange={e=>setVideo(e.target.value)}/>
+     <small>O vídeo fica alojado no YouTube e aparece no anúncio, sem ocupar espaço no site.</small>
+    </label>
+    <button type="button" className="primary" disabled={videoBusy} onClick={async e=>{const form=(e.currentTarget as HTMLElement).closest('form');if(!form)return;const ok=await uploadVideo(String((new FormData(form)).get('title')||''));if(ok)form.requestSubmit()}}>{videoBusy?'A enviar vídeo…':ad?'Guardar alterações':'Enviar para revisão'}</button>
    </form>}
    <footer>{name} · {email}</footer>
   </dialog></div>}

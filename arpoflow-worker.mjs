@@ -98,6 +98,33 @@ async function api(req, env, url) {
     return new Response(null, { headers: { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET,OPTIONS', 'access-control-allow-headers': 'content-type' } });
   if (p === '/api/health') return json({ ok: true, db: true });
   const user = await currentUser(req, env);
+  // ---- Upload de vídeo do cliente -> YouTube (canal FácilCred) ----
+  // O ficheiro nunca fica guardado no nosso servidor: é reencaminhado para o
+  // YouTube com o token do canal e só o ID do vídeo é devolvido/guardado.
+  if (p === '/api/videos/upload' && method === 'POST') {
+    if (!user) return err('Entre na sua conta para publicar vídeos.', 401);
+    if (!(await rateLimit(env, req, 'video', 5, 60 * 60 * 1000))) return err('Limite de vídeos por hora atingido. Aguarde e tente novamente.', 429);
+    const ctype = req.headers.get('content-type') || '';
+    if (!ctype.includes('multipart/form-data')) return err('Formato inválido. Escolha o ficheiro de vídeo no formulário.', 400);
+    let form;
+    try { form = await req.formData(); } catch { return err('Não foi possível ler o ficheiro de vídeo.', 400); }
+    const file = form.get('video');
+    if (!file || typeof file === 'string') return err('Nenhum vídeo selecionado.', 400);
+    if (!String(file.type || '').startsWith('video/')) return err('O ficheiro escolhido não é um vídeo.', 400);
+    if (Number(file.size || 0) > 200 * 1024 * 1024) return err('Vídeo demasiado grande (máx. 200 MB).', 413);
+    if (!env.YOUTUBE_ACCESS_TOKEN || !env.YOUTUBE_CHANNEL_ID) return err('O canal de YouTube ainda não está ligado. Publique o vídeo no YouTube e cole o link no campo abaixo.', 503);
+    const title = String(form.get('title') || 'Anúncio FácilCred').slice(0, 100);
+    const meta = new FormData();
+    meta.append('snippet', JSON.stringify({ title, description: 'Vídeo de anúncio publicado na FácilCred Imobiliários.', categoryId: '26' }));
+    meta.append('status', JSON.stringify({ privacyStatus: 'unlisted', selfDeclaredMadeForKids: false }));
+    meta.append('video', file, file.name || 'video.mp4');
+    let res;
+    try { res = await fetch('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=multipart&part=snippet,status', { method: 'POST', headers: { Authorization: 'Bearer ' + env.YOUTUBE_ACCESS_TOKEN }, body: meta }); }
+    catch { return err('Falha de ligação ao YouTube. Tente novamente.', 502); }
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok || !out.id) return err('O YouTube não aceitou o vídeo. Verifique o ficheiro e tente novamente.', 502);
+    return json({ id: out.id, url: 'https://youtu.be/' + out.id });
+  }
   const rawBody = method === 'POST' || method === 'PUT' ? await req.text().catch(() => '') : '';
   let body = {}; try { body = rawBody ? JSON.parse(rawBody) : {}; } catch { body = {}; }
   // ---- Auth própria: e-mail + palavra-passe ----
