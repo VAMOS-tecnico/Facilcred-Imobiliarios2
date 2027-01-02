@@ -150,13 +150,14 @@ async function api(req, env, url) {
     }
     if (!accessToken) return err('O canal de YouTube ainda não está ligado. Publique o vídeo no YouTube e cole o link no campo abaixo.', 503);
     const ytMsg = (o) => String(o?.error?.message || o?.error?.errors?.[0]?.message || '').slice(0, 160);
+    const upType = (String(file.type || 'video/mp4').split(';')[0].trim() || 'video/mp4');
     let init;
-    try { init = await fetch('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status', { method: 'POST', headers: { Authorization: 'Bearer ' + accessToken, 'content-type': 'application/json; charset=UTF-8', 'x-upload-content-type': file.type || 'video/mp4', 'x-upload-content-length': String(file.size || 0) }, body: JSON.stringify(metadata) }); }
+    try { init = await fetch('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status', { method: 'POST', headers: { Authorization: 'Bearer ' + accessToken, 'content-type': 'application/json; charset=UTF-8', 'x-upload-content-type': upType, 'x-upload-content-length': String(file.size || 0) }, body: JSON.stringify(metadata) }); }
     catch { return err('Falha de ligação ao YouTube. Tente novamente.', 502); }
     const uploadUrl = init.headers.get('location') || '';
     if (!init.ok || !uploadUrl) { const eo = await init.json().catch(() => ({})); return err('O YouTube não aceitou o vídeo' + (ytMsg(eo) ? ': ' + ytMsg(eo) : ' (HTTP ' + init.status + '). Verifique o ficheiro e tente novamente.'), 502); }
     let res;
-    try { res = await fetch(uploadUrl, { method: 'PUT', headers: { 'content-type': file.type || 'video/mp4' }, body: file }); }
+    try { res = await fetch(uploadUrl, { method: 'PUT', headers: { 'content-type': upType }, body: file }); }
     catch { return err('Falha de ligação ao YouTube. Tente novamente.', 502); }
     const out = await res.json().catch(() => ({}));
     if (!res.ok || !out.id) return err('O YouTube não aceitou o vídeo' + (ytMsg(out) ? ': ' + ytMsg(out) : ' (HTTP ' + res.status + '). Verifique o ficheiro e tente novamente.'), 502);

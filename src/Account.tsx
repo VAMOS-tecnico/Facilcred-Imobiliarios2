@@ -25,6 +25,7 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
  const [photo,setPhoto]=useState(''),[video,setVideo]=useState('')
  const [videoFile,setVideoFile]=useState<File|null>(null),[videoBusy,setVideoBusy]=useState(false),[videoMsg,setVideoMsg]=useState('')
  const videoRef=useRef<HTMLInputElement>(null)
+ const videoIdRef=useRef('')
  const dlg=useRef<HTMLDialogElement>(null)
  const ad=ads[sel]
  useEffect(()=>{const prev=document.body.style.overflow;document.body.style.overflow='hidden';document.documentElement.style.overflow='hidden';return()=>{document.body.style.overflow=prev;document.documentElement.style.overflow=''}},[])
@@ -40,32 +41,33 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
   setAds(list);setLoaded(true)
  })();return()=>{vivo=false}},[])
  function open(m:string,i=-1){setSel(i);setModal(m)}
- function openForm(i=-1){setSel(i);setPhoto(i>=0?(ads[i]?.img||''):'');setVideo(i>=0?(ads[i]?.video||''):'');setModal(i>=0?'Editar imóvel':'Adicionar imóvel')}
- function shut(){setModal('');setSel(-1);setPhoto('');setVideo('');setVideoFile(null);setVideoMsg('')}
+ function openForm(i=-1){setSel(i);setPhoto(i>=0?(ads[i]?.img||''):'');setVideo(i>=0?(ads[i]?.video||''):'');videoIdRef.current='';setModal(i>=0?'Editar imóvel':'Adicionar imóvel')}
+ function shut(){setModal('');setSel(-1);setPhoto('');setVideo('');setVideoFile(null);setVideoMsg('');videoIdRef.current=''}
  async function gerarSlideshow(title:string,extra?:{local?:string;preco?:string}):Promise<File|null>{
    // Gera um vídeo temporário (só em memória) a partir da foto do anúncio: não grava ficheiros no servidor nem no dispositivo.
    const url=(photo||'').trim(); if(!url) return null
+   const fail=(m:string)=>{throw new Error(m)}
    try{
-     const img=await new Promise<HTMLImageElement>((res,rej)=>{const im=new Image();im.crossOrigin='anonymous';im.onload=()=>res(im);im.onerror=()=>rej(new Error('foto'));im.src=url})
-     const W=1280,H=720,cv=document.createElement('canvas');cv.width=W;cv.height=H;const ctx=cv.getContext('2d');if(!ctx)return null
+     const img=await new Promise<HTMLImageElement>((res,rej)=>{const im=new Image();im.crossOrigin='anonymous';im.onload=()=>res(im);im.onerror=()=>rej(new Error('nao foi possivel carregar a foto (ligacao ou permissao da imagem)'));im.src=url})
+     const W=1280,H=720,cv=document.createElement('canvas');cv.width=W;cv.height=H;const ctx=cv.getContext('2d');if(!ctx)fail('o navegador nao conseguiu preparar a imagem')
      const draw=()=>{ctx.fillStyle='#0b1b2e';ctx.fillRect(0,0,W,H);const sc=Math.max(W/img.naturalWidth,H/img.naturalHeight);const w=img.naturalWidth*sc,h=img.naturalHeight*sc;ctx.drawImage(img,(W-w)/2,(H-h)/2,w,h);ctx.fillStyle='rgba(8,22,40,.72)';ctx.fillRect(0,H-150,W,150);ctx.fillStyle='#fff';ctx.font='bold 44px sans-serif';ctx.fillText(title||'Imóvel',36,H-92);ctx.font='30px sans-serif';const sub=[extra?.local||'',extra?.preco?String(extra.preco).replace(/\B(?=(\d{3})+(?!\d))/g,' ')+' MT':''].filter(Boolean).join(' · ');if(sub)ctx.fillText(sub,36,H-48)}
      draw()
      const stream=(cv as any).captureStream(30) as MediaStream
      const mime=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm','video/mp4'].find(m=>{try{return (window as any).MediaRecorder?.isTypeSupported?.(m)}catch{return false}})||''
-     const MR=(window as any).MediaRecorder; if(!MR||!stream)return null
+     const MR=(window as any).MediaRecorder; if(!MR||!stream)fail('este navegador nao suporta gravar video automaticamente; cole o link de um video do YouTube ou escolha um ficheiro de video')
      const rec=new MR(stream,mime?{mimeType:mime,videoBitsPerSecond:2500000}:undefined);const chunks:any[]=[]
      rec.ondataavailable=(e:any)=>{if(e.data&&e.data.size)chunks.push(e.data)}
      const done=new Promise<Blob|null>(r=>{rec.onstop=()=>r(new Blob(chunks,{type:mime||'video/webm'}))})
-     rec.start(200);await new Promise(r=>setTimeout(r,6000));draw();rec.stop()
-     const blob=await done; if(!blob||!blob.size)return null
+     rec.start(200);const iv=setInterval(draw,500);await new Promise(r=>setTimeout(r,6000));clearInterval(iv);draw();rec.stop()
+     const blob=await done; if(!blob||!blob.size)fail('o video automatico ficou vazio neste navegador')
      const ext=(mime||blob.type).includes('mp4')?'mp4':'webm'
-     return new File([blob],`slideshow-${Date.now()}.${ext}`,{type:blob.type||'video/webm'})
-   }catch{return null}
+     return new File([blob],`slideshow-${Date.now()}.${ext}`,{type:(blob.type||'video/webm').split(';')[0]})
+   }catch(e:any){if(e?.message)throw e;throw new Error('falha ao gerar o video automatico a partir da foto')}
   }
  async function uploadVideo(title:string,extra?:{local?:string;preco?:string}){
    if(!videoFile)return true
    setVideoBusy(true);setVideoMsg('A enviar o vídeo para o YouTube… pode demorar alguns minutos.')
-   try{const r=await fc.videos.upload(videoFile,title||'Anúncio FácilCred',extra);setVideo(r.id);setVideoFile(null);setVideoMsg('Vídeo publicado no YouTube.');return true}
+   try{const r=await fc.videos.upload(videoFile,title||'Anúncio FácilCred',extra);videoIdRef.current=r.id;setVideo(r.id);setVideoFile(null);setVideoMsg('Vídeo publicado no YouTube.');return true}
    catch(e:any){setVideoMsg(e?.message||'Falha no envio do vídeo.');return false}
    finally{setVideoBusy(false)}
   }
@@ -131,7 +133,7 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
     <button type="button" className="primary" onClick={()=>openForm(sel)}>Editar imóvel</button>
     {ad.status!=='Em revisão'&&<button type="button" className="secondary" onClick={async ()=>{const novoStatus=ad.status==='Activo'?'Pausado':'Activo';setAds(ads.map((a,i)=>i===sel?{...a,status:novoStatus}:a));shut();const c=(ad as any).col||'';if(ad.origin==='me'&&ad.id){try{let cur:any=null;try{cur=JSON.parse(JSON.stringify(ad))}catch{};if(c==='gestao'){await fc.data.update('gestao',ad.id,{tipo:'Imóveis',nome:ad.title,detalhes:ad.place,valor:Number(String(ad.price).replace(/[^0-9]/g,''))||0,estado:novoStatus==='Pausado'?'Pausado':'Disponível',foto:ad.img||'',video:ad.video||''})}else if(c)await fc.data.update(c,ad.id,{estado:novoStatus==='Pausado'?'Pausado':'Disponível'});else await fc.data.update('imoveis',ad.id,{estado:novoStatus==='Pausado'?'Pausado':'Disponível'})}catch{}}}}>{ad.status==='Activo'?'Pausar anúncio':'Reativar anúncio'}</button>}
     <button type="button" className="secondary" onClick={removeAd}>Apagar anúncio</button>
-   </>:<form onSubmit={async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const n:Ad={id:ad?.id,origin:ad?.origin,views:ad?.views??0,clicks:ad?.clicks??0,favorites:ad?.favorites??0,contacts:ad?.contacts??0,img:photo||ad?.img||'',video:video.trim(),title:String(f.get('title')).trim(),place:String(f.get('place')).trim(),price:fmt(Number(f.get('price'))),rent:f.get('type')==='Arrendamento',status:'Em revisão',interessados:ad?.interessados};if(!ad){try{await fc.data.create('propostas',{titulo:n.title,local:n.place,preco:Number(f.get('price')),modo:n.rent?'Aluguel':'Venda',estado:'pendente',foto:n.img||undefined,video:ytId(n.video)||undefined})}catch{}}else if(ad.origin==='me'&&ad.id){try{const c=(ad as any).col||'';if(c==='gestao')await fc.data.update('gestao',ad.id,{tipo:'Imóveis',nome:n.title,detalhes:n.place,valor:Number(f.get('price')),estado:ad.status==='Pausado'?'Pausado':'Disponível',foto:n.img||undefined,video:ytId(n.video)||undefined});else if(c)await fc.data.update(c,ad.id,{titulo:n.title,local:n.place,preco:Number(f.get('price')),modo:n.rent?'Aluguel':'Venda',foto:n.img||undefined,video:ytId(n.video)||undefined});else await fc.data.update('imoveis',ad.id,{titulo:n.title,local:n.place,preco:Number(f.get('price')),modo:n.rent?'Aluguel':'Venda',foto:n.img||undefined,video:ytId(n.video)||undefined})}catch{}}setAds(ad?ads.map((a,i)=>i===sel?n:a):[n,...ads]);setFilter('Todos');setTab(1);shut()}}>
+   </>:<form onSubmit={async e=>{e.preventDefault();const f=new FormData(e.currentTarget);const n:Ad={id:ad?.id,origin:ad?.origin,views:ad?.views??0,clicks:ad?.clicks??0,favorites:ad?.favorites??0,contacts:ad?.contacts??0,img:photo||ad?.img||'',video:(videoIdRef.current||video.trim()),title:String(f.get('title')).trim(),place:String(f.get('place')).trim(),price:fmt(Number(f.get('price'))),rent:f.get('type')==='Arrendamento',status:'Em revisão',interessados:ad?.interessados};if(!ad){try{await fc.data.create('propostas',{titulo:n.title,local:n.place,preco:Number(f.get('price')),modo:n.rent?'Aluguel':'Venda',estado:'pendente',foto:n.img||undefined,video:ytId(n.video)||undefined})}catch{}}else if(ad.origin==='me'&&ad.id){try{const c=(ad as any).col||'';if(c==='gestao')await fc.data.update('gestao',ad.id,{tipo:'Imóveis',nome:n.title,detalhes:n.place,valor:Number(f.get('price')),estado:ad.status==='Pausado'?'Pausado':'Disponível',foto:n.img||undefined,video:ytId(n.video)||undefined});else if(c)await fc.data.update(c,ad.id,{titulo:n.title,local:n.place,preco:Number(f.get('price')),modo:n.rent?'Aluguel':'Venda',foto:n.img||undefined,video:ytId(n.video)||undefined});else await fc.data.update('imoveis',ad.id,{titulo:n.title,local:n.place,preco:Number(f.get('price')),modo:n.rent?'Aluguel':'Venda',foto:n.img||undefined,video:ytId(n.video)||undefined})}catch{}}setAds(ad?ads.map((a,i)=>i===sel?n:a):[n,...ads]);setFilter('Todos');setTab(1);shut()}}>
     <label>Título<input required pattern=".*\S.*" name="title" defaultValue={ad?.title}/></label>
     <label>Localização<input required pattern=".*\S.*" name="place" defaultValue={ad?.place}/></label>
     <label>Preço em MT<input required min="1" type="number" name="price" defaultValue={ad?.price.replaceAll(' ','')}/></label>
@@ -145,7 +147,7 @@ export function Account({close}:{close:()=>void,visit?:string,offer?:string,inte
      <input type="url" inputMode="url" name="video" placeholder="https://youtube.com/watch?v=…" value={video} onChange={e=>setVideo(e.target.value)}/>
      <small>O vídeo fica alojado no YouTube e aparece no anúncio, sem ocupar espaço no site. Se não escolher vídeo mas tiver foto, o sistema gera automaticamente um vídeo slideshow com a foto e publica-o no YouTube ao guardar (sem ocupar espaço no servidor).</small>
     </label>
-    <button type="button" className="primary" disabled={videoBusy} onClick={async e=>{const form=(e.currentTarget as HTMLElement).closest('form');if(!form)return;const fd=new FormData(form);const titulo=String(fd.get('title')||''),extra={local:String(fd.get('place')||''),preco:String(fd.get('price')||'')};let ok=true;if(!videoFile&&!video.trim()&&(photo||'').trim()){setVideoBusy(true);setVideoMsg('Sem vídeo: a gerar vídeo automático a partir da foto e a enviar para o YouTube… pode demorar alguns segundos.');try{const sl=await gerarSlideshow(titulo,extra);if(sl){const r=await fc.videos.upload(sl,titulo||'Anúncio FácilCred',extra);setVideo(r.id);setVideoMsg('Vídeo automático (slideshow da foto) publicado no YouTube.')}}catch(e:any){setVideoMsg('Não foi possível gerar o vídeo automático: '+((e as any)?.message||'')+'. O anúncio será guardado com a foto.')}finally{setVideoBusy(false)}}else{ok=await uploadVideo(titulo,extra)}if(ok)form.requestSubmit()}}>{videoBusy?'A enviar vídeo…':ad?'Guardar alterações':'Enviar para revisão'}</button>
+    <button type="button" className="primary" disabled={videoBusy} onClick={async e=>{const form=(e.currentTarget as HTMLElement).closest('form');if(!form)return;const fd=new FormData(form);const titulo=String(fd.get('title')||''),extra={local:String(fd.get('place')||''),preco:String(fd.get('price')||'')};let ok=true;if(!videoFile&&!video.trim()&&(photo||'').trim()){setVideoBusy(true);setVideoMsg('Sem vídeo: a gerar vídeo automático a partir da foto e a enviar para o YouTube… pode demorar alguns segundos.');try{const sl=await gerarSlideshow(titulo,extra);if(!sl)throw new Error('sem foto valida para gerar o video');const r=await fc.videos.upload(sl,titulo||'Anúncio FácilCred',extra);videoIdRef.current=r.id;setVideo(r.id);setVideoMsg('Vídeo automático (slideshow da foto) publicado no YouTube.')}catch(e:any){ok=false;setVideoMsg('Não foi possível publicar o vídeo automático: '+((e as any)?.message||'erro desconhecido')+'. Verifique a foto/ligação e tente novamente, ou cole o link de um vídeo do YouTube.')}finally{setVideoBusy(false)}}else{ok=await uploadVideo(titulo,extra)}if(ok)form.requestSubmit()}}>{videoBusy?'A enviar vídeo…':ad?'Guardar alterações':'Enviar para revisão'}</button>
    </form>}
    <footer>{name} · {email}</footer>
   </dialog></div>}
