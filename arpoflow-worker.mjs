@@ -274,6 +274,44 @@ async function api(req, env, url) {
     const rows = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection='anuncios' ORDER BY created_at DESC LIMIT 500`).all();
     return json({ records: (rows.results || []).map(row2rec) });
   }
+  // ---- Registos reais do Marketplace geridos pelo Painel (Propostas, Contatos, Visitas) ----
+  // Mesmo padrão dos Serviços: protegido por chave secreta do servidor (env.SYNC_KEY) ou admin.
+  // O Painel lê e faz sync (create/update com merge seguro / remove) nestas coleções.
+  const REG_COLS = ['propostas', 'pedidos', 'visitas'];
+  if (p === '/api/internal/registos' && method === 'GET') {
+    const key = req.headers.get('x-fc-sync-key') || '';
+    if (!((env.SYNC_KEY && key === env.SYNC_KEY) || isAdmin(env, user))) return err('Não autorizado.', 401);
+    const col = String(url.searchParams.get('colecao') || '');
+    if (!REG_COLS.includes(col)) return err('Coleção inválida.');
+    const rows = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection=? ORDER BY created_at DESC LIMIT 500`).bind(col).all();
+    return json({ records: (rows.results || []).map((r) => ({ ...row2rec(r), ownerEmail: r.owner_email || '' })) });
+  }
+  if (p === '/api/internal/registos/sync' && method === 'POST') {
+    const key = req.headers.get('x-fc-sync-key') || '';
+    if (!((env.SYNC_KEY && key === env.SYNC_KEY) || isAdmin(env, user))) return err('Não autorizado.', 401);
+    const col = String(body.collection || '');
+    if (!REG_COLS.includes(col)) return err('Coleção inválida.');
+    const id = String(body.id || '').trim();
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(id)) return err('Identificador inválido.');
+    const now = new Date().toISOString();
+    if (body.action === 'remove') {
+      await env.DB.prepare(`DELETE FROM fc_records WHERE collection=? AND id=?`).bind(col, id).run();
+      return json({ ok: true, action: 'remove', id, collection: col });
+    }
+    if (body.action !== 'create' && body.action !== 'update') return err('Ação inválida.');
+    const data = body.data || {};
+    const cur = await env.DB.prepare(`SELECT revision, data, owner_email FROM fc_records WHERE collection=? AND id=?`).bind(col, id).first();
+    if (cur) {
+      let merged = data;
+      try { const prev = JSON.parse(cur.data); merged = { ...prev, ...data }; } catch {}
+      await env.DB.prepare(`UPDATE fc_records SET data=?, revision=revision+1, updated_at=? WHERE collection=? AND id=?`)
+        .bind(JSON.stringify(merged), now, col, id).run();
+      return json({ ok: true, action: 'update', id, collection: col, revision: cur.revision + 1 });
+    }
+    await env.DB.prepare(`INSERT INTO fc_records (collection,id,revision,data,owner_email,created_at,updated_at) VALUES (?,?,?,?,?,?,?)`)
+      .bind(col, id, 1, JSON.stringify(data), String(body.owner_email || '').toLowerCase() || null, now, now).run();
+    return json({ ok: true, action: 'create', id, collection: col, revision: 1 });
+  }
   // ---- Fila única do Painel: tudo o que precisa da atenção do proprietário ----
   // Propostas de imóveis pendentes + anúncios de Serviços pendentes + interessados novos
   // + candidaturas recentes. Só admin (ou chave interna do servidor do Painel).
@@ -284,15 +322,16 @@ async function api(req, env, url) {
     const serv = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection='anuncios' AND data LIKE '%"estado":"pendente"%' ORDER BY created_at DESC LIMIT 200`).all();
     const pedidos = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection='pedidos' ORDER BY created_at DESC LIMIT 200`).all();
     const cands = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection='candidaturas' ORDER BY created_at DESC LIMIT 50`).all();
+    const vis = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection='visitas' ORDER BY created_at DESC LIMIT 200`).all();
     const recs = (rows) => (rows.results || []).map(row2rec);
-    const propostas = recs(props).filter((r) => !r.data?.estado || r.data.estado === 'Em análise' || r.data.estado === 'Disponível');
+    const propostas = recs(props).filter((r) => !r.data?.estado || r.data.estado === 'pendente' || r.data.estado === 'Em análise' || r.data.estado === 'Disponível');
     const interessados = recs(pedidos).filter((r) => r.data?.imovelId || r.data?.imovelTitulo);
     const hoje = new Date().toISOString().slice(0, 10);
-    const novosHoje = [...propostas, ...recs(serv), ...interessados, ...recs(cands)].filter((r) => String(r.createdAt || '').slice(0, 10) === hoje).length;
+    const novosHoje = [...propostas, ...recs(serv), ...interessados, ...recs(cands), ...recs(vis)].filter((r) => String(r.createdAt || '').slice(0, 10) === hoje).length;
     return json({
       geradoEm: new Date().toISOString(),
-      contadores: { propostasPendentes: propostas.length, servicosPendentes: recs(serv).length, interessados: interessados.length, candidaturasRecentes: recs(cands).length, novosHoje },
-      propostas, servicosPendentes: recs(serv), interessados, candidaturasRecentes: recs(cands),
+      contadores: { propostasPendentes: propostas.length, servicosPendentes: recs(serv).length, interessados: interessados.length, candidaturasRecentes: recs(cands).length, visitas: recs(vis).length, novosHoje },
+      propostas, servicosPendentes: recs(serv), interessados, candidaturasRecentes: recs(cands), visitas: recs(vis),
     });
   }
   // ---- Feed público (marketplace lê do Painel) ----
@@ -302,7 +341,7 @@ async function api(req, env, url) {
     const g = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection='gestao' ORDER BY created_at DESC LIMIT 500`).all();
     rows = (g.results || []).filter((r) => { let d={}; try{d=JSON.parse(r.data)}catch{return false} return d.tipo === 'Imóveis' && d.estado === 'Disponível'; })
       .map((r) => { let d={}; try{d=JSON.parse(r.data)}catch{} const parts = String(d.nome || '').split('·').map((s) => s.trim());
-        return { id: r.id, nome: d.nome, tipo: parts[0] || '', modo: /alug|arrend/i.test(d.detalhes || '') ? 'Aluguel' : 'Venda', local: parts[1] || d.anunciante || '', preco: d.valor ?? null, descricao: d.detalhes || '', foto: d.foto || '' }; });
+        return { id: r.id, nome: d.nome, tipo: parts[0] || '', modo: /alug|arrend/i.test(d.detalhes || '') ? 'Aluguel' : 'Venda', local: parts[1] || d.anunciante || '', preco: d.valor ?? null, descricao: d.detalhes || '', foto: d.foto || '', video: d.video || '' }; });
     if (!rows.length) {
       const im = await env.DB.prepare(`SELECT * FROM fc_records WHERE collection='imoveis' ORDER BY created_at DESC LIMIT 500`).all();
       rows = (im.results || []).map((r) => ({ id: r.id, ...JSON.parse(r.data) }));
